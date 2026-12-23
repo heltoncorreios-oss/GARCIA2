@@ -7,18 +7,16 @@ import {
   ChevronDown,
   Users,
   Database,
-  ShieldCheck
+  ShieldCheck,
+  LayoutDashboard,
+  Wallet,
+  ArrowLeftRight,
+  UploadCloud,
+  FileBarChart2,
+  Settings,
+  LogOut
 } from 'lucide-react';
 import { CompanyProfile, UserRole } from '../../types';
-import {
-  Icon3DDashboard,
-  Icon3DSaldoConsolidado,
-  Icon3DMovimentacoes,
-  Icon3DImportarExtrato,
-  Icon3DRelatorios,
-  Icon3DAdministracao,
-  Icon3DSairDoSistema
-} from './Glowing3DIcons';
 
 export type ActiveTab =
   | 'dashboard'
@@ -47,13 +45,19 @@ interface SidebarProps {
   onSignOut?: () => void;
 }
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  ADMINISTRADOR: 'Administrador',
+  FINANCEIRO: 'Financeiro',
+  OPERADOR: 'Operador',
+  CONSULTA: 'Consulta'
+};
+
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onSelectTab,
   isOpen,
   onClose,
   pendingCount = 0,
-  duplicateCount = 0,
   companyProfile,
   userRole = 'ADMINISTRADOR',
   userName,
@@ -63,329 +67,268 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRestoreSampleData,
   onSignOut
 }) => {
-  // Configuração dos itens operacionais com os novos ícones 3D destacados
   const operationalItems = [
-    {
-      id: 'dashboard' as ActiveTab,
-      label: 'Dashboard',
-      icon3D: Icon3DDashboard,
-      activeBorder: 'border-sky-400',
-      inactiveBorder: 'border-sky-500/30 hover:border-sky-400',
-      activeBg: 'bg-gradient-to-r from-sky-950/80 to-blue-950/40',
-      activeShadow: 'shadow-[0_0_16px_rgba(56,189,248,0.45)]',
-      hoverShadow: 'hover:shadow-[0_0_12px_rgba(56,189,248,0.25)]'
-    },
-    {
-      id: 'saldo-consolidado' as ActiveTab,
-      label: 'Saldo Consolidado',
-      icon3D: Icon3DSaldoConsolidado,
-      activeBorder: 'border-amber-400',
-      inactiveBorder: 'border-amber-500/30 hover:border-amber-400',
-      activeBg: 'bg-gradient-to-r from-amber-950/80 to-yellow-950/40',
-      activeShadow: 'shadow-[0_0_16px_rgba(245,158,11,0.45)]',
-      hoverShadow: 'hover:shadow-[0_0_12px_rgba(245,158,11,0.25)]'
-    },
+    { id: 'dashboard' as ActiveTab, label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'saldo-consolidado' as ActiveTab, label: 'Saldo Consolidado', icon: Wallet },
     {
       id: 'movimentacoes' as ActiveTab,
       label: 'Movimentações',
-      icon3D: Icon3DMovimentacoes,
-      activeBorder: 'border-cyan-400',
-      inactiveBorder: 'border-cyan-500/30 hover:border-cyan-400',
-      activeBg: 'bg-gradient-to-r from-cyan-950/80 to-blue-950/40',
-      activeShadow: 'shadow-[0_0_16px_rgba(34,211,238,0.45)]',
-      hoverShadow: 'hover:shadow-[0_0_12px_rgba(34,211,238,0.25)]',
-      badge: pendingCount > 0 ? pendingCount : undefined,
-      badgeColor: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+      icon: ArrowLeftRight,
+      count: pendingCount > 0 ? pendingCount : undefined
     },
     {
       id: 'importar' as ActiveTab,
       label: 'Importar Extrato',
-      icon3D: Icon3DImportarExtrato,
-      activeBorder: 'border-emerald-400',
-      inactiveBorder: 'border-emerald-500/30 hover:border-emerald-400',
-      activeBg: 'bg-gradient-to-r from-emerald-950/80 to-teal-950/40',
-      activeShadow: 'shadow-[0_0_16px_rgba(52,211,153,0.45)]',
-      hoverShadow: 'hover:shadow-[0_0_12px_rgba(52,211,153,0.25)]',
+      icon: UploadCloud,
       roles: ['ADMINISTRADOR', 'FINANCEIRO'] as UserRole[]
     },
-    {
-      id: 'relatorios' as ActiveTab,
-      label: 'Relatórios',
-      icon3D: Icon3DRelatorios,
-      activeBorder: 'border-fuchsia-400',
-      inactiveBorder: 'border-fuchsia-500/30 hover:border-fuchsia-400',
-      activeBg: 'bg-gradient-to-r from-fuchsia-950/80 to-purple-950/40',
-      activeShadow: 'shadow-[0_0_16px_rgba(217,70,239,0.45)]',
-      hoverShadow: 'hover:shadow-[0_0_12px_rgba(217,70,239,0.25)]'
-    }
-  ].filter((item) => {
-    if (!item.roles) return true;
-    return (item.roles as string[]).includes(userRole);
-  });
+    { id: 'relatorios' as ActiveTab, label: 'Relatórios', icon: FileBarChart2 }
+  ].filter((item) => !item.roles || (item.roles as string[]).includes(userRole));
 
   const adminSubItems = [
-    { id: 'usuarios' as ActiveTab, label: 'Usuários & Convites', icon: Users, roles: ['ADMINISTRADOR'] as UserRole[] },
-    { id: 'database' as ActiveTab, label: 'Banco de Dados (DDL)', icon: Database, roles: ['ADMINISTRADOR'] as UserRole[] },
-    { id: 'backup' as ActiveTab, label: 'Backup & Recovery', icon: ShieldCheck, roles: ['ADMINISTRADOR'] as UserRole[] }
-  ].filter((item) => (item.roles as string[]).includes(userRole));
+    { id: 'usuarios' as ActiveTab, label: 'Usuários e Convites', icon: Users },
+    { id: 'database' as ActiveTab, label: 'Banco de Dados', icon: Database },
+    { id: 'backup' as ActiveTab, label: 'Backup e Restauração', icon: ShieldCheck }
+  ].filter(() => userRole === 'ADMINISTRADOR');
 
-  const [isAdminOpen, setIsAdminOpen] = React.useState<boolean>(
-    ['usuarios', 'database', 'backup'].includes(activeTab)
-  );
+  const isAdminActive = ['usuarios', 'database', 'backup'].includes(activeTab);
+  const [isAdminOpen, setIsAdminOpen] = React.useState<boolean>(isAdminActive);
+
+  React.useEffect(() => {
+    if (isAdminActive) setIsAdminOpen(true);
+  }, [isAdminActive]);
+
+  const userInitial = (userName || userEmail || 'U').trim().charAt(0).toUpperCase();
 
   return (
     <>
-      {/* Mobile overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 lg:hidden"
+          className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px] z-40 lg:hidden transition-opacity duration-200"
           onClick={onClose}
         />
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-[#090a0f] text-zinc-200 border-r border-white/5 flex flex-col transition-transform duration-300 ease-in-out lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 lg:z-40 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-white dark:bg-[#0f141e] text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800/80 flex flex-col transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 lg:z-40 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {/* Header inside sidebar - Compact layout */}
-        <div className="p-3 border-b border-white/5">
-          <div className="flex items-center justify-between gap-2">
-            {companyProfile && (
-              <div
-                onClick={onOpenCompanySettings}
-                className="flex items-center gap-2.5 px-1.5 py-1 rounded-xl hover:bg-white/[0.04] cursor-pointer group transition-all min-w-0 flex-1"
-                title="Clique para alterar o logotipo e nome da empresa"
-              >
-                <div className="relative w-8 h-8 rounded-lg bg-[#141722] border border-white/15 flex items-center justify-center overflow-hidden shrink-0">
-                  {companyProfile.logoUrl ? (
-                    <img
-                      src={companyProfile.logoUrl}
-                      alt="Logotipo"
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : (
-                    <Camera className="w-4 h-4 text-orange-400 group-hover:scale-110 transition-transform" />
-                  )}
+        {/* Brand / Company Switcher */}
+        <div className="h-16 px-4 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-2 shrink-0">
+          {companyProfile && (
+            <button
+              type="button"
+              onClick={onOpenCompanySettings}
+              className="flex items-center gap-3 py-1.5 px-1.5 -mx-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/60 cursor-pointer group transition-colors min-w-0 flex-1 text-left"
+              title="Alterar logotipo e dados da empresa"
+            >
+              <div className="w-8 h-8 rounded-lg bg-slate-900 dark:bg-orange-600 text-white flex items-center justify-center overflow-hidden shrink-0">
+                {companyProfile.logoUrl ? (
+                  <img
+                    src={companyProfile.logoUrl}
+                    alt={companyProfile.name || 'Logotipo da empresa'}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <Camera className="w-4 h-4 opacity-90 group-hover:scale-105 transition-transform" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate leading-tight">
+                  {companyProfile.name || 'Supermercado Central'}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-xs font-bold text-zinc-100 group-hover:text-orange-400 transition-colors truncate leading-tight">
-                    {companyProfile.name || 'Supermercado Central'}
-                  </h2>
-                  <span className="text-[10px] text-zinc-500 block truncate">Módulo Financeiro</span>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-tight mt-0.5">
+                  {companyProfile.subtitle || 'Gestão Financeira'}
                 </div>
               </div>
-            )}
-
-            <button
-              onClick={onClose}
-              className="lg:hidden p-1 text-zinc-400 hover:text-white rounded-lg cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
             </button>
-          </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="lg:hidden p-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+            aria-label="Fechar menu"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* Navigation Menu */}
-        <nav className="flex-1 overflow-y-auto p-2.5 space-y-1">
-          {operationalItems.map((item) => {
-            const Icon3D = item.icon3D;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  onSelectTab(item.id);
-                  onClose();
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl transition-all duration-150 cursor-pointer group relative ${
-                  isActive
-                    ? `${item.activeBg} ${item.activeBorder} ${item.activeShadow} border`
-                    : `bg-[#0d0f17]/90 ${item.inactiveBorder} ${item.hoverShadow} border hover:bg-[#131722]`
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {/* 3D Glowing Icon - Ajustado para encaixe perfeito */}
-                  <div className="relative shrink-0 flex items-center justify-center w-7 h-7 group-hover:scale-105 transition-transform duration-200">
-                    <Icon3D className="w-7 h-7 drop-shadow-sm" />
-                  </div>
-
-                  {/* Nome da aba */}
-                  <span
-                    className={`text-xs font-semibold tracking-tight truncate ${
-                      isActive ? 'text-white font-bold' : 'text-zinc-200 group-hover:text-white'
-                    }`}
-                  >
-                    {item.label}
+        {/* Primary Navigation */}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+          <div className="space-y-1">
+            <div className="px-2.5 mb-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Menu principal
+            </div>
+            {operationalItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectTab(item.id);
+                    onClose();
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${
+                    isActive
+                      ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-400 font-semibold'
+                      : 'text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive
+                          ? 'text-orange-600 dark:text-orange-400'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                      strokeWidth={isActive ? 2.2 : 1.8}
+                    />
+                    <span className="truncate whitespace-nowrap">{item.label}</span>
                   </span>
-                </div>
 
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span
-                    className={`px-1.5 py-0.2 text-[9px] font-bold rounded-full shrink-0 ml-1 ${
-                      isActive
-                        ? 'bg-white/20 text-white border border-white/30'
-                        : item.badgeColor || 'bg-zinc-800 text-zinc-300'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+                  {item.count !== undefined && (
+                    <span className="font-mono tabular-nums text-[11px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
+                      {item.count > 99 ? '99+' : item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
 
-          {/* Admin Collapsible Section with 3D Gear Cog & Violet Glow */}
+          {/* Administration Group */}
           {adminSubItems.length > 0 && (
-            <div className="pt-1.5 mt-1.5 border-t border-white/5 space-y-1">
+            <div className="space-y-1 pt-4 border-t border-slate-200 dark:border-slate-800/80">
               <button
-                onClick={() => setIsAdminOpen(!isAdminOpen)}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl border transition-all duration-150 cursor-pointer group ${
-                  isAdminOpen || ['usuarios', 'database', 'backup'].includes(activeTab)
-                    ? 'bg-gradient-to-r from-purple-950/80 to-violet-950/40 border-purple-500 border shadow-[0_0_12px_rgba(168,85,247,0.35)]'
-                    : 'bg-[#0d0f17]/90 border-purple-500/30 hover:border-purple-400 hover:shadow-[0_0_8px_rgba(168,85,247,0.2)] hover:bg-[#131722]'
+                type="button"
+                onClick={() => setIsAdminOpen((prev) => !prev)}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors duration-150 cursor-pointer ${
+                  isAdminActive
+                    ? 'text-slate-900 dark:text-slate-100 font-semibold'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
-                title="Configurações Avançadas e Administração"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="relative shrink-0 flex items-center justify-center w-7 h-7 group-hover:scale-105 transition-transform duration-200">
-                    <Icon3DAdministracao className="w-7 h-7 drop-shadow-sm" />
-                  </div>
-                  <span className="text-xs font-semibold text-zinc-100 group-hover:text-white truncate">
-                    Administração
-                  </span>
-                </div>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Settings className="w-4 h-4 shrink-0 text-slate-400 dark:text-slate-500" strokeWidth={1.8} />
+                  <span className="truncate whitespace-nowrap">Administração</span>
+                </span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-purple-400 transition-transform duration-200 shrink-0 ml-1 ${
+                  className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-150 shrink-0 ${
                     isAdminOpen ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
               {isAdminOpen && (
-                <div className="pl-3 space-y-1 pt-1">
+                <div className="pl-3 space-y-0.5 pt-0.5">
                   {adminSubItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeTab === item.id;
                     return (
                       <button
                         key={item.id}
+                        type="button"
                         onClick={() => {
                           onSelectTab(item.id);
                           onClose();
                         }}
-                        className={`w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${
                           isActive
-                            ? 'bg-purple-600/25 text-purple-200 border border-purple-400/50 shadow-xs'
-                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent'
+                            ? 'bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-400 font-semibold'
+                            : 'text-slate-600 dark:text-slate-400 font-medium hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
-                        <div className="flex items-center gap-2">
-                          <Icon
-                            className={`w-3.5 h-3.5 ${
-                              isActive ? 'text-purple-300' : 'text-zinc-500'
-                            }`}
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </div>
+                        <Icon
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isActive ? 'text-orange-600 dark:text-orange-400' : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                          strokeWidth={1.8}
+                        />
+                        <span className="truncate whitespace-nowrap">{item.label}</span>
                       </button>
                     );
                   })}
 
-                  {/* Zerar Sistema (Exclusivo Administrador na lateral) */}
-                  {userRole === 'ADMINISTRADOR' && onResetData && (
-                    <button
-                      onClick={() => {
-                        onResetData();
-                        onClose();
-                      }}
-                      className="w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-300 hover:text-rose-100 hover:bg-rose-500/15 border border-rose-500/25 hover:border-rose-500/40 transition-all cursor-pointer mt-1"
-                      title="Limpar todas as movimentações e deixar o sistema em branco para importar extrato real"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
-                        <span className="truncate">Zerar Sistema</span>
-                      </div>
-                    </button>
-                  )}
-
-                  {/* Restaurar Dados Demo (Exclusivo Administrador na lateral) */}
-                  {userRole === 'ADMINISTRADOR' && onRestoreSampleData && (
-                    <button
-                      onClick={() => {
-                        onRestoreSampleData();
-                        onClose();
-                      }}
-                      className="w-full flex items-center justify-between px-2.5 py-1 rounded-lg text-xs font-semibold text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent transition-all cursor-pointer"
-                      title="Restaurar movimentações de teste para demonstração"
-                    >
-                      <div className="flex items-center gap-2">
-                        <RotateCcw className="w-3.5 h-3.5 text-zinc-400" />
-                        <span className="truncate">Restaurar Dados Demo</span>
-                      </div>
-                    </button>
+                  {(onResetData || onRestoreSampleData) && (
+                    <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/70 space-y-0.5">
+                      {onRestoreSampleData && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onRestoreSampleData();
+                            onClose();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                          title="Restaurar movimentações de demonstração"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate whitespace-nowrap">Restaurar dados demo</span>
+                        </button>
+                      )}
+                      {onResetData && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onResetData();
+                            onClose();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                          title="Limpar todas as movimentações para importar extrato real"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate whitespace-nowrap">Zerar sistema</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
             </div>
           )}
-
-          {/* Botão Sair do Sistema com 3D Red Exit Door Portal & Arrow */}
-          {onSignOut && (
-            <div className="pt-1.5 mt-1.5 border-t border-white/10">
-              <button
-                id="btn-sidebar-signout"
-                onClick={() => {
-                  onSignOut();
-                  onClose();
-                }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-[#0d0f17]/90 border border-rose-500/35 hover:border-rose-500 hover:shadow-[0_0_12px_rgba(244,63,94,0.35)] hover:bg-rose-950/30 transition-all duration-150 cursor-pointer group"
-                title="Encerrar sessão com segurança"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="relative shrink-0 flex items-center justify-center w-7 h-7 group-hover:scale-105 transition-transform duration-200">
-                    <Icon3DSairDoSistema className="w-7 h-7 drop-shadow-sm" />
-                  </div>
-                  <span className="text-xs font-semibold text-rose-300 group-hover:text-rose-100 truncate">
-                    Sair do Sistema
-                  </span>
-                </div>
-              </button>
-            </div>
-          )}
         </nav>
 
-        {/* Supermarket info footer card */}
-        <div className="p-2.5 border-t border-white/5 bg-[#0b0c10] space-y-1.5">
-          {/* User profile capsule in sidebar */}
+        {/* Footer: User summary & Sign out */}
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800/80 space-y-1.5 shrink-0">
           {userEmail && (
-            <div className="p-2 rounded-lg bg-[#12141c] border border-white/5">
-              <div className="flex items-center justify-between gap-1">
-                <div className="text-[11px] font-bold text-zinc-200 truncate max-w-[140px]">
+            <div className="flex items-center gap-2.5 px-2 py-1.5">
+              <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center justify-center shrink-0">
+                {userInitial}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12px] font-semibold text-slate-900 dark:text-slate-100 truncate leading-tight">
                   {userName || userEmail}
                 </div>
-                <span
-                  className={`px-1.5 py-0.2 rounded text-[8px] font-black uppercase shrink-0 ${
-                    userRole === 'ADMINISTRADOR'
-                      ? 'bg-purple-900/50 text-purple-300 border border-purple-500/30'
-                      : userRole === 'FINANCEIRO'
-                      ? 'bg-blue-900/50 text-blue-300 border border-blue-500/30'
-                      : userRole === 'OPERADOR'
-                      ? 'bg-emerald-900/50 text-emerald-300 border border-emerald-500/30'
-                      : 'bg-zinc-800 text-zinc-300 border border-zinc-700'
-                  }`}
-                >
-                  {userRole}
-                </span>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate leading-tight mt-0.5">
+                  {ROLE_LABELS[userRole] || userRole}
+                  <span aria-hidden="true" className="mx-1">·</span>
+                  <span>{userEmail}</span>
+                </div>
               </div>
-              <div className="text-[10px] text-zinc-500 truncate mt-0.5">{userEmail}</div>
             </div>
+          )}
+
+          {onSignOut && (
+            <button
+              id="btn-sidebar-signout"
+              type="button"
+              onClick={() => {
+                onSignOut();
+                onClose();
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-slate-600 dark:text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-400 transition-colors cursor-pointer"
+              title="Encerrar sessão com segurança"
+            >
+              <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.8} />
+              <span className="truncate whitespace-nowrap">Sair do sistema</span>
+            </button>
           )}
         </div>
       </aside>
     </>
   );
 };
-
-

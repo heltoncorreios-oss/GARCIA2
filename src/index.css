@@ -1,58 +1,117 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --surface-canvas: #f8fafc;
+  --surface-card: #ffffff;
+  --surface-muted: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --scrollbar-track: #f1f5f9;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+}
+
+.dark {
+  color-scheme: dark;
+  --surface-canvas: #0b0f17;
+  --surface-card: #111827;
+  --surface-muted: #1e293b;
+  --border-subtle: #1f2937;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --scrollbar-track: #0b0f17;
+  --scrollbar-thumb: #334155;
+  --scrollbar-thumb-hover: #475569;
+}
 
 @layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
   body {
-    background-color: #0f1219;
-    color: #e4e4e7;
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* Modern Dashboard Grid & Ambient Canvas */
+/* Refined architectural canvas — calm executive aesthetic */
 .bg-modern-canvas {
   background-color: #f8fafc;
-  background-image: 
-    radial-gradient(at 0% 0%, rgba(249, 115, 22, 0.05) 0px, transparent 45%),
-    radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.04) 0px, transparent 40%),
-    radial-gradient(at 50% 100%, rgba(99, 102, 241, 0.03) 0px, transparent 50%),
-    radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(234, 88, 12, 0.04) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.035) 0px, transparent 45%),
+    radial-gradient(rgba(100, 116, 139, 0.14) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
 }
 
-/* Modern Login Atmospheric Background */
 .bg-login-modern {
-  background-color: #090c13;
+  background-color: #0b0f17;
   background-image:
-    radial-gradient(circle at 20% 15%, rgba(249, 115, 22, 0.18) 0%, transparent 45%),
-    radial-gradient(circle at 80% 25%, rgba(16, 185, 129, 0.14) 0%, transparent 45%),
-    radial-gradient(circle at 50% 90%, rgba(99, 102, 241, 0.12) 0%, transparent 55%),
-    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+    radial-gradient(at 15% 15%, rgba(234, 88, 12, 0.10) 0px, transparent 50%),
+    radial-gradient(at 85% 20%, rgba(16, 185, 129, 0.07) 0px, transparent 48%),
+    radial-gradient(at 50% 100%, rgba(59, 130, 246, 0.06) 0px, transparent 55%),
+    radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px;
 }
 
-/* Custom dark scrollbar */
+/* Subtle dual-theme scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0a0c;
+  background: var(--scrollbar-track);
 }
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: var(--scrollbar-thumb-hover);
 }
 
 .checkerboard-bg {
   background-color: #121216;
-  background-image: linear-gradient(45deg, #1a1a20 25%, transparent 25%), linear-gradient(-45deg, #1a1a20 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1a1a20 75%), linear-gradient(-45deg, transparent 75%, #1a1a20 75%);
+  background-image:
+    linear-gradient(45deg, #1a1a20 25%, transparent 25%),
+    linear-gradient(-45deg, #1a1a20 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1a1a20 75%),
+    linear-gradient(-45deg, transparent 75%, #1a1a20 75%);
   background-size: 16px 16px;
   background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
 }
 
-/* Regras para Impressao / PDF */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Regras para Impressão / PDF */
 @media print {
   aside,
   header,
@@ -73,22 +132,14 @@
     overflow: visible !important;
   }
 
-  /* Ajustes gerais em cartoes e tabelas para fundo claro */
   .bg-\[\#121215\],
   .bg-\[\#141418\],
   .bg-\[\#141417\],
-  .bg-\[\#18181c\] {
+  .bg-\[\#18181c\],
+  .dark\:bg-\[\#111827\] {
     background-color: #ffffff !important;
     color: #000000 !important;
     border-color: #e5e7eb !important;
-  }
-
-  .text-zinc-100,
-  .text-zinc-200,
-  .text-zinc-300,
-  .text-zinc-400,
-  .text-zinc-500 {
-    color: #1f2937 !important;
   }
 
   table {

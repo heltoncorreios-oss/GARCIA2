@@ -1,14 +1,14 @@
 import React from 'react';
-import { Menu } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Wallet,
+  ArrowLeftRight,
+  UploadCloud,
+  FileBarChart2,
+  Menu
+} from 'lucide-react';
 import { ActiveTab } from './Sidebar';
 import { UserRole } from '../../types';
-import {
-  Icon3DDashboard,
-  Icon3DSaldoConsolidado,
-  Icon3DMovimentacoes,
-  Icon3DImportarExtrato,
-  Icon3DRelatorios
-} from './Glowing3DIcons';
 
 interface MobileBottomNavProps {
   activeTab: ActiveTab;
@@ -27,121 +27,55 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 }) => {
   const canImport = userRole === 'ADMINISTRADOR' || userRole === 'FINANCEIRO';
 
+  const items: Array<{ id: ActiveTab; label: string; icon: React.ElementType; count?: number }> = [
+    { id: 'dashboard', label: 'Início', icon: LayoutDashboard },
+    { id: 'saldo-consolidado', label: 'Saldos', icon: Wallet },
+    { id: 'movimentacoes', label: 'Extrato', icon: ArrowLeftRight, count: pendingCount > 0 ? pendingCount : undefined },
+    canImport
+      ? { id: 'importar', label: 'Importar', icon: UploadCloud }
+      : { id: 'relatorios', label: 'Relatórios', icon: FileBarChart2 }
+  ];
+
   return (
     <nav
       aria-label="Navegação móvel"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-[#0c0d14]/95 backdrop-blur-md border-t border-white/10 lg:hidden shadow-[0_-4px_20px_rgba(0,0,0,0.4)] pb-[calc(env(safe-area-inset-bottom,0px)+0.25rem)]"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0f141e]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/80 lg:hidden pb-[env(safe-area-inset-bottom,0px)]"
     >
-      <div className="grid grid-cols-5 h-16 max-w-lg mx-auto items-center px-1">
-        {/* 1. Dashboard */}
-        <button
-          type="button"
-          onClick={() => onSelectTab('dashboard')}
-          className={`flex flex-col items-center justify-center h-full w-full transition-all cursor-pointer ${
-            activeTab === 'dashboard'
-              ? 'text-sky-400 font-bold scale-105'
-              : 'text-zinc-400 hover:text-zinc-100 opacity-70'
-          }`}
-        >
-          <div className="relative">
-            <Icon3DDashboard className="w-6 h-6" />
-            {activeTab === 'dashboard' && (
-              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-sky-400 rounded-full shadow-[0_0_6px_#38bdf8]" />
-            )}
-          </div>
-          <span className="text-[10px] mt-0.5 font-semibold leading-none">Início</span>
-        </button>
+      <div className="grid grid-cols-5 h-15 max-w-lg mx-auto items-center px-1">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelectTab(item.id)}
+              className={`flex flex-col items-center justify-center gap-1 h-full w-full transition-colors cursor-pointer relative ${
+                isActive
+                  ? 'text-orange-600 dark:text-orange-400 font-semibold'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-medium'
+              }`}
+            >
+              <div className="relative">
+                <Icon className="w-5 h-5" strokeWidth={isActive ? 2.2 : 1.7} />
+                {item.count !== undefined && (
+                  <span className="absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 bg-amber-500 text-slate-950 font-mono font-semibold text-[9px] rounded-full flex items-center justify-center tabular-nums">
+                    {item.count > 99 ? '99+' : item.count}
+                  </span>
+                )}
+              </div>
+              <span className="text-[10px] leading-none whitespace-nowrap">{item.label}</span>
+            </button>
+          );
+        })}
 
-        {/* 2. Saldo Consolidado */}
-        <button
-          type="button"
-          onClick={() => onSelectTab('saldo-consolidado')}
-          className={`flex flex-col items-center justify-center h-full w-full transition-all cursor-pointer ${
-            activeTab === 'saldo-consolidado'
-              ? 'text-amber-400 font-bold scale-105'
-              : 'text-zinc-400 hover:text-zinc-100 opacity-70'
-          }`}
-        >
-          <div className="relative">
-            <Icon3DSaldoConsolidado className="w-6 h-6" />
-            {activeTab === 'saldo-consolidado' && (
-              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-amber-400 rounded-full shadow-[0_0_6px_#f59e0b]" />
-            )}
-          </div>
-          <span className="text-[10px] mt-0.5 font-semibold leading-none">Saldos</span>
-        </button>
-
-        {/* 3. Lançamentos / Movimentações */}
-        <button
-          type="button"
-          onClick={() => onSelectTab('movimentacoes')}
-          className={`flex flex-col items-center justify-center h-full w-full transition-all cursor-pointer relative ${
-            activeTab === 'movimentacoes'
-              ? 'text-cyan-400 font-bold scale-105'
-              : 'text-zinc-400 hover:text-zinc-100 opacity-70'
-          }`}
-        >
-          <div className="relative">
-            <Icon3DMovimentacoes className="w-6 h-6" />
-            {pendingCount > 0 && (
-              <span className="absolute -top-1.5 -right-2 px-1 min-w-[14px] h-3.5 bg-cyan-500 text-zinc-950 font-bold text-[9px] rounded-full flex items-center justify-center shadow-xs">
-                {pendingCount > 99 ? '99+' : pendingCount}
-              </span>
-            )}
-            {activeTab === 'movimentacoes' && (
-              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-[0_0_6px_#06b6d4]" />
-            )}
-          </div>
-          <span className="text-[10px] mt-0.5 font-semibold leading-none">Extrato</span>
-        </button>
-
-        {/* 4. Importar ou Relatórios */}
-        {canImport ? (
-          <button
-            type="button"
-            onClick={() => onSelectTab('importar')}
-            className={`flex flex-col items-center justify-center h-full w-full transition-all cursor-pointer ${
-              activeTab === 'importar'
-                ? 'text-emerald-400 font-bold scale-105'
-                : 'text-zinc-400 hover:text-zinc-100 opacity-70'
-            }`}
-          >
-            <div className="relative">
-              <Icon3DImportarExtrato className="w-6 h-6" />
-              {activeTab === 'importar' && (
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-emerald-400 rounded-full shadow-[0_0_6px_#10b981]" />
-              )}
-            </div>
-            <span className="text-[10px] mt-0.5 font-semibold leading-none">Importar</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onSelectTab('relatorios')}
-            className={`flex flex-col items-center justify-center h-full w-full transition-all cursor-pointer ${
-              activeTab === 'relatorios'
-                ? 'text-fuchsia-400 font-bold scale-105'
-                : 'text-zinc-400 hover:text-zinc-100 opacity-70'
-            }`}
-          >
-            <div className="relative">
-              <Icon3DRelatorios className="w-6 h-6" />
-              {activeTab === 'relatorios' && (
-                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-fuchsia-400 rounded-full shadow-[0_0_6px_#c026d3]" />
-              )}
-            </div>
-            <span className="text-[10px] mt-0.5 font-semibold leading-none">Relatórios</span>
-          </button>
-        )}
-
-        {/* 5. Menu Lateral Completo */}
         <button
           type="button"
           onClick={onToggleSidebar}
-          className="flex flex-col items-center justify-center h-full w-full text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer"
+          className="flex flex-col items-center justify-center gap-1 h-full w-full text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 font-medium transition-colors cursor-pointer"
         >
-          <Menu className="w-5 h-5 text-zinc-300" />
-          <span className="text-[10px] mt-0.5 font-semibold leading-none">Menu</span>
+          <Menu className="w-5 h-5" strokeWidth={1.7} />
+          <span className="text-[10px] leading-none whitespace-nowrap">Menu</span>
         </button>
       </div>
     </nav>

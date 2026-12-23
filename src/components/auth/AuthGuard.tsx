@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { ShieldCheck, ShieldAlert, Clock, Loader2, LogOut, RefreshCw } from 'lucide-react';
 import { safeStorage } from '../../utils/safeStorage';
 
@@ -10,6 +11,7 @@ interface AuthGuardProps {
 
 export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   const { session, user, profile, loading, signOut, refreshProfile } = useAuth();
+  const { isDark } = useTheme();
   const location = useLocation();
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
@@ -21,77 +23,79 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
     return null;
   }, []);
 
-  // Enquanto a sessão está sendo checada, exibe tela de carregamento oficial e NUNCA o dashboard
+  const shellClass = `min-h-screen flex flex-col items-center justify-center p-6 transition-colors duration-200 ${
+    isDark ? 'bg-login-modern text-slate-100' : 'bg-modern-canvas text-slate-900'
+  }`;
+
+  const cardClass =
+    'w-full max-w-md p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm dark:shadow-2xl dark:shadow-black/40 flex flex-col items-center text-center space-y-5';
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-login-modern flex flex-col items-center justify-center p-6 text-zinc-950 relative overflow-hidden">
-        <div className="absolute -top-24 -left-24 w-80 h-80 bg-orange-600/15 rounded-full blur-[90px] pointer-events-none" />
-        <div className="absolute -bottom-24 -right-24 w-80 h-80 bg-emerald-600/15 rounded-full blur-[90px] pointer-events-none" />
-        <div className="w-full max-w-sm p-8 rounded-3xl border border-white/40 shadow-2xl shadow-black/30 bg-white/95 backdrop-blur-xl flex flex-col items-center text-center space-y-5 relative z-10">
-          <div className="w-14 h-14 rounded-2xl bg-orange-600 text-white flex items-center justify-center shadow-lg shadow-orange-600/30">
-            <ShieldCheck className="w-8 h-8" />
+      <div className={shellClass}>
+        <div className="w-full max-w-sm p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] shadow-sm flex flex-col items-center text-center space-y-5">
+          <div className="w-12 h-12 rounded-xl bg-slate-900 dark:bg-orange-600 text-white flex items-center justify-center">
+            <ShieldCheck className="w-6 h-6" />
           </div>
           <div className="space-y-1">
-            <h2 className="text-lg font-bold text-zinc-950 tracking-tight">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 tracking-tight">
               {savedProfile?.name || 'Supermercado Central'}
             </h2>
-            <p className="text-xs text-zinc-600 font-medium">
-              {savedProfile?.subtitle || 'Gestão Financeira & Conciliação Bancária'}
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {savedProfile?.subtitle || 'Gestão Financeira e Conciliação Bancária'}
             </p>
           </div>
-          <div className="flex items-center gap-2.5 text-xs text-zinc-700 font-semibold pt-2">
-            <Loader2 className="w-4 h-4 text-orange-600 animate-spin" />
-            <span>Validando credenciais e perfil de acesso...</span>
+          <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 font-medium pt-1">
+            <Loader2 className="w-4 h-4 text-orange-600 dark:text-orange-400 animate-spin" />
+            <span>Validando sessão...</span>
           </div>
         </div>
       </div>
     );
   }
 
-  // Se não houver sessão ativa válida, redireciona imediatamente para /login
   if (!session || !user) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // 1. Tratamento de Usuário BLOQUEADO
   if (profile && profile.status === 'BLOQUEADO') {
     return (
-      <div className="min-h-screen bg-zinc-100 flex flex-col items-center justify-center p-6 text-zinc-950">
-        <div className="w-full max-w-md p-8 rounded-3xl border border-rose-300 shadow-2xl bg-white flex flex-col items-center text-center space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center border border-rose-300">
-            <ShieldAlert className="w-9 h-9" />
+      <div className={shellClass}>
+        <div className={cardClass}>
+          <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-200 dark:border-rose-500/30">
+            <ShieldAlert className="w-6 h-6" />
           </div>
-          <div className="space-y-1">
-            <span className="px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold uppercase tracking-wider">
-              Acesso Desativado
-            </span>
-            <h2 className="text-xl font-black text-zinc-950 pt-2 tracking-tight">
-              Acesso Bloqueado
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-rose-700 dark:text-rose-400">Acesso desativado</div>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 tracking-tight">
+              Conta bloqueada
             </h2>
-            <p className="text-xs text-zinc-600 font-medium leading-relaxed max-w-xs mx-auto">
-              Seu usuário foi desativado por um administrador do sistema. Entre em contato com a gerência para regularizar sua liberação.
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
+              Seu usuário foi desativado por um administrador. Entre em contato com a gerência para regularizar seu acesso.
             </p>
           </div>
 
-          <div className="w-full p-4 rounded-xl bg-zinc-50 border border-zinc-200 text-left space-y-1 text-xs">
-            <div className="text-zinc-500 font-medium">Usuário:</div>
-            <div className="font-bold text-zinc-900">{profile.username || profile.email}</div>
-            <div className="text-[11px] text-zinc-500">Nome: {profile.name}</div>
+          <div className="w-full p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-left space-y-1 text-xs">
+            <div className="text-slate-500 dark:text-slate-400">Usuário</div>
+            <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+              {profile.username || profile.email}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">{profile.name}</div>
           </div>
 
           <button
+            type="button"
             onClick={() => signOut()}
-            className="w-full py-3 px-4 bg-zinc-900 hover:bg-black text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
+            className="w-full py-2.5 px-4 bg-slate-900 dark:bg-slate-100 hover:bg-black dark:hover:bg-white text-white dark:text-slate-900 font-semibold text-xs rounded-lg flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <LogOut className="w-4 h-4" />
-            <span>Sair do Sistema</span>
+            <span>Sair do sistema</span>
           </button>
         </div>
       </div>
     );
   }
 
-  // 2. Tratamento de Usuário PENDENTE de Aprovação
   if (profile && profile.status === 'PENDENTE') {
     const handleCheckStatus = async () => {
       try {
@@ -103,61 +107,61 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
     };
 
     return (
-      <div className="min-h-screen bg-zinc-100 flex flex-col items-center justify-center p-6 text-zinc-950">
-        <div className="w-full max-w-md p-8 rounded-3xl border border-amber-300 shadow-2xl bg-white flex flex-col items-center text-center space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center border border-amber-300">
-            <Clock className="w-9 h-9" />
+      <div className={shellClass}>
+        <div className={cardClass}>
+          <div className="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center border border-amber-200 dark:border-amber-500/30">
+            <Clock className="w-6 h-6" />
           </div>
-          <div className="space-y-1">
-            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold uppercase tracking-wider">
-              Aguardando Liberação
-            </span>
-            <h2 className="text-xl font-black text-zinc-950 pt-2 tracking-tight">
-              Cadastro Pendente de Aprovação
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-amber-700 dark:text-amber-400">Aguardando liberação</div>
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 tracking-tight">
+              Cadastro pendente
             </h2>
-            <p className="text-xs text-zinc-600 font-medium leading-relaxed max-w-xs mx-auto">
-              Seu cadastro foi realizado com sucesso através do convite de acesso. Para sua segurança e conformidade, um administrador do sistema precisa aprovar sua conta antes de liberar o acesso aos dados financeiros.
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
+              Seu cadastro foi recebido. Um administrador precisa aprovar sua conta antes de liberar o acesso.
             </p>
           </div>
 
-          <div className="w-full p-4 rounded-xl bg-zinc-50 border border-zinc-200 text-left space-y-1.5 text-xs">
-            <div className="flex justify-between items-center text-zinc-600">
-              <span>Nome:</span>
-              <strong className="text-zinc-900">{profile.name}</strong>
+          <div className="w-full p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-left space-y-2 text-xs">
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500 dark:text-slate-400">Nome</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">{profile.name}</span>
             </div>
-            <div className="flex justify-between items-center text-zinc-600">
-              <span>Usuário:</span>
-              <strong className="text-zinc-900">{profile.username || profile.email}</strong>
-            </div>
-            <div className="flex justify-between items-center text-zinc-600">
-              <span>Nível atribuído:</span>
-              <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[10px]">
-                {profile.role}
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500 dark:text-slate-400">Usuário</span>
+              <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {profile.username || profile.email}
               </span>
             </div>
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-slate-500 dark:text-slate-400">Perfil</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100">{profile.role}</span>
+            </div>
             {profile.inviteCode && (
-              <div className="flex justify-between items-center text-zinc-600 pt-1 border-t border-zinc-200">
-                <span>Convite utilizado:</span>
-                <span className="font-mono font-bold text-orange-600">{profile.inviteCode}</span>
+              <div className="flex justify-between items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                <span className="text-slate-500 dark:text-slate-400">Convite</span>
+                <span className="font-mono font-semibold text-orange-600 dark:text-orange-400">{profile.inviteCode}</span>
               </div>
             )}
           </div>
 
-          <div className="w-full space-y-2 pt-2">
+          <div className="w-full space-y-2 pt-1">
             <button
+              type="button"
               onClick={handleCheckStatus}
               disabled={isRefreshing}
-              className="w-full py-3 px-4 bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm disabled:opacity-60"
+              className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 dark:hover:bg-orange-500 text-white font-semibold text-xs rounded-lg flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>{isRefreshing ? 'Verificando...' : 'Verificar Status de Aprovação'}</span>
+              <span>{isRefreshing ? 'Verificando...' : 'Verificar aprovação'}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => signOut()}
-              className="w-full py-2.5 px-4 text-zinc-600 hover:text-zinc-950 font-bold text-xs transition-colors cursor-pointer"
+              className="w-full py-2 px-4 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 font-medium text-xs transition-colors cursor-pointer"
             >
-              Sair da Conta
+              Sair da conta
             </button>
           </div>
         </div>

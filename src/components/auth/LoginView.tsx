@@ -55,14 +55,12 @@ export const LoginView: React.FC = () => {
     return safeStorage.getItem('session_expired_inactivity') === 'true';
   });
 
-  // First-time Admin Setup State (when database has zero users)
   const [setupName, setSetupName] = useState<string>('Administrador Master');
   const [setupUsername, setSetupUsername] = useState<string>('');
   const [setupPassword, setSetupPassword] = useState<string>('');
   const [setupConfirmPassword, setSetupConfirmPassword] = useState<string>('');
   const [setupError, setSetupError] = useState<string | null>(null);
 
-  // Invite Registration Mode State
   const [isRegisterMode, setIsRegisterMode] = useState<boolean>(false);
   const [registerName, setRegisterName] = useState<string>('');
   const [registerUsername, setRegisterUsername] = useState<string>('');
@@ -73,7 +71,6 @@ export const LoginView: React.FC = () => {
   const [registerError, setRegisterError] = useState<string | null>(null);
   const [registerSuccess, setRegisterSuccess] = useState<string | null>(null);
 
-  // Live Invite Code Validation
   const [isCheckingInvite, setIsCheckingInvite] = useState<boolean>(false);
   const [inviteStatusInfo, setInviteStatusInfo] = useState<{
     valid: boolean;
@@ -271,95 +268,83 @@ export const LoginView: React.FC = () => {
   };
 
   const showSetup = needsSetup && !isRegisterMode;
+  const inputClass =
+    'w-full py-2.5 text-sm font-medium text-slate-900 dark:text-slate-100 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 focus:border-orange-500 transition-colors disabled:opacity-60';
+  const labelClass = 'block text-xs font-medium text-slate-700 dark:text-slate-300';
 
   return (
-    <div className={`min-h-screen flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 relative overflow-hidden transition-colors duration-200 ${
-      isDark ? 'bg-login-modern' : 'bg-modern-canvas'
-    }`}>
+    <div
+      className={`min-h-screen flex flex-col justify-center items-center p-4 sm:p-6 relative transition-colors duration-200 ${
+        isDark ? 'bg-login-modern' : 'bg-modern-canvas'
+      }`}
+    >
       {/* Theme Toggle */}
-      <div className="absolute top-4 right-4 z-20">
+      <div className="fixed top-4 right-4 z-20">
         <button
+          type="button"
           onClick={toggleTheme}
-          className={`p-2.5 rounded-2xl flex items-center justify-center transition-all cursor-pointer border shadow-lg backdrop-blur-md ${
-            isDark
-              ? 'bg-white/10 hover:bg-white/20 text-amber-300 border-white/15'
-              : 'bg-white/85 hover:bg-white text-slate-800 border-slate-200'
-          }`}
-          title={isDark ? 'Mudar para Tema Claro Limpo' : 'Mudar para Tema Escuro Executivo'}
+          className="p-2.5 rounded-lg flex items-center justify-center transition-colors cursor-pointer bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          title={isDark ? 'Alternar para modo claro' : 'Alternar para modo escuro'}
+          aria-label={isDark ? 'Alternar para modo claro' : 'Alternar para modo escuro'}
         >
-          {isDark ? <Sun className="w-4.5 h-4.5 text-amber-400" /> : <Moon className="w-4.5 h-4.5 text-slate-700" />}
+          {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
         </button>
       </div>
 
-      {/* Ambient Glows */}
-      {isDark ? (
-        <>
-          <div className="absolute -top-32 -left-32 w-96 h-96 bg-orange-600/20 rounded-full blur-[100px] pointer-events-none" />
-          <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-emerald-600/15 rounded-full blur-[100px] pointer-events-none" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
-        </>
-      ) : (
-        <>
-          <div className="absolute -top-32 -left-32 w-96 h-96 bg-orange-500/10 rounded-full blur-[90px] pointer-events-none" />
-          <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-[90px] pointer-events-none" />
-        </>
-      )}
-
       {/* Central Card */}
-      <div className="w-full max-w-md bg-white/95 backdrop-blur-xl border border-white/40 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-black/30 space-y-6 relative z-10">
+      <div className="w-full max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-sm dark:shadow-2xl dark:shadow-black/40 space-y-6 relative z-10">
         {/* Header */}
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-orange-600 text-white flex items-center justify-center shadow-md shadow-orange-600/30 border border-orange-700/30 overflow-hidden">
+          <div className="w-12 h-12 rounded-xl bg-slate-900 dark:bg-orange-600 text-white flex items-center justify-center overflow-hidden">
             {companyProfile?.logoUrl ? (
               <img
                 src={companyProfile.logoUrl}
                 alt={companyProfile.name || 'Estabelecimento'}
                 className="w-full h-full object-cover"
+                referrerPolicy="no-referrer"
               />
             ) : (
-              <Building2 className="w-8 h-8" />
+              <Building2 className="w-6 h-6" />
             )}
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black text-zinc-950 tracking-tight">
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100 tracking-tight">
               {companyProfile?.name || 'Supermercado Central'}
             </h1>
-            <p className="text-xs sm:text-sm font-bold text-zinc-700 mt-1">
-              {companyProfile?.subtitle || 'Gestão Financeira & Conciliação Bancária'}
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {companyProfile?.subtitle || 'Gestão Financeira e Conciliação Bancária'}
+              {companyProfile?.cnpj ? (
+                <>
+                  <span aria-hidden="true" className="mx-1.5">·</span>
+                  <span className="font-mono tabular-nums">{companyProfile.cnpj}</span>
+                </>
+              ) : null}
             </p>
-            {companyProfile?.cnpj && (
-              <span className="text-[11px] font-mono text-zinc-500 block mt-0.5">
-                CNPJ: {companyProfile.cnpj}
-              </span>
-            )}
           </div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 border border-orange-300 text-[11px] font-bold text-orange-800 uppercase tracking-wider">
-            <span className="w-2 h-2 rounded-full bg-orange-600 animate-pulse" />
-            {showSetup ? 'Configuração Inicial' : isRegisterMode ? 'Cadastro com Convite' : 'Acesso Restrito'}
+          <div className="text-xs font-medium text-orange-700 dark:text-orange-400">
+            {showSetup ? 'Configuração inicial do administrador' : isRegisterMode ? 'Cadastro com convite' : 'Acesso ao sistema'}
           </div>
         </div>
 
-        {/* 1. First-time Admin Setup (empty database) */}
+        {/* 1. First-time Admin Setup */}
         {showSetup && (
-          <form onSubmit={handleInitialSetup} className="space-y-3.5 pt-1">
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <form onSubmit={handleInitialSetup} className="space-y-4">
+            <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                Nenhum usuário encontrado no banco de dados ({authMode === 'mysql' ? 'MySQL Hostinger' : 'SQLite'}). Crie o primeiro administrador agora.
+                Nenhum usuário cadastrado no banco ({authMode === 'mysql' ? 'MySQL Hostinger' : 'SQLite local'}). Crie o primeiro administrador.
               </span>
             </div>
 
             {setupError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 flex items-start gap-2 text-xs text-rose-800 font-bold">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{setupError}</span>
               </div>
             )}
 
-            <div className="space-y-1">
-              <label htmlFor="setup-name" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Nome do Administrador
-              </label>
+            <div className="space-y-1.5">
+              <label htmlFor="setup-name" className={labelClass}>Nome do administrador</label>
               <input
                 id="setup-name"
                 type="text"
@@ -367,14 +352,12 @@ export const LoginView: React.FC = () => {
                 onChange={(e) => setSetupName(e.target.value)}
                 required
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 text-sm font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                className={`${inputClass} px-3.5`}
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="setup-username" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Usuário de Acesso (Login)
-              </label>
+            <div className="space-y-1.5">
+              <label htmlFor="setup-username" className={labelClass}>Usuário de acesso</label>
               <input
                 id="setup-username"
                 type="text"
@@ -384,14 +367,12 @@ export const LoginView: React.FC = () => {
                 autoComplete="username"
                 required
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 text-sm font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                className={`${inputClass} px-3.5`}
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="setup-password" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Senha (mínimo 6 caracteres)
-              </label>
+            <div className="space-y-1.5">
+              <label htmlFor="setup-password" className={labelClass}>Senha (mínimo 6 caracteres)</label>
               <input
                 id="setup-password"
                 type="password"
@@ -400,14 +381,12 @@ export const LoginView: React.FC = () => {
                 autoComplete="new-password"
                 required
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 text-sm font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                className={`${inputClass} px-3.5`}
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="setup-confirm" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Confirmar Senha
-              </label>
+            <div className="space-y-1.5">
+              <label htmlFor="setup-confirm" className={labelClass}>Confirmar senha</label>
               <input
                 id="setup-confirm"
                 type="password"
@@ -416,48 +395,42 @@ export const LoginView: React.FC = () => {
                 autoComplete="new-password"
                 required
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 text-sm font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                className={`${inputClass} px-3.5`}
               />
             </div>
 
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-3.5 px-4 bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-2"
+              className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 dark:hover:bg-orange-500 text-white font-semibold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              <span>{isSubmitting ? 'Criando Administrador...' : 'Criar Administrador e Entrar'}</span>
+              <span>{isSubmitting ? 'Criando...' : 'Criar administrador e entrar'}</span>
             </button>
           </form>
         )}
 
-        {/* 2. Standard Username + Password Login */}
+        {/* 2. Standard Login */}
         {!showSetup && !isRegisterMode && (
-          <form onSubmit={handleLogin} className="space-y-4 pt-1">
+          <form onSubmit={handleLogin} className="space-y-4">
             {inactivityNotice && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 flex items-start gap-2.5 text-xs text-amber-900 font-bold">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <span className="leading-snug">
-                  Sua sessão foi encerrada automaticamente por 5 minutos de inatividade. Faça login novamente.
-                </span>
+              <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>Sua sessão foi encerrada após 5 minutos de inatividade. Entre novamente.</span>
               </div>
             )}
 
             {errorMessage && (
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-300 flex items-start gap-2.5 text-xs text-rose-800 font-bold">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span className="leading-snug">{errorMessage}</span>
+              <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label htmlFor="login-username" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Usuário
-              </label>
-              <div className="relative flex items-center">
-                <div className="absolute left-3.5 pointer-events-none text-zinc-500">
-                  <User className="w-4 h-4" />
-                </div>
+              <label htmlFor="login-username" className={labelClass}>Usuário</label>
+              <div className="relative">
+                <User className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   id="login-username"
                   type="text"
@@ -470,19 +443,15 @@ export const LoginView: React.FC = () => {
                   autoComplete="username"
                   required
                   disabled={isSubmitting}
-                  className="w-full pl-10 pr-3.5 py-3 text-sm font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-orange-600 focus:border-orange-600 transition-all disabled:bg-zinc-100"
+                  className={`${inputClass} pl-9 pr-3.5`}
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="login-password" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Senha
-              </label>
-              <div className="relative flex items-center">
-                <div className="absolute left-3.5 pointer-events-none text-zinc-500">
-                  <Lock className="w-4 h-4" />
-                </div>
+              <label htmlFor="login-password" className={labelClass}>Senha</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
@@ -495,54 +464,52 @@ export const LoginView: React.FC = () => {
                   autoComplete="current-password"
                   required
                   disabled={isSubmitting}
-                  className="w-full pl-10 pr-10 py-3 text-sm font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-orange-600 focus:border-orange-600 transition-all disabled:bg-zinc-100"
+                  className={`${inputClass} pl-9 pr-10`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 text-zinc-500 hover:text-zinc-950 transition-colors cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
                   tabIndex={-1}
-                  title={showPassword ? 'Ocultar senha' : 'Ver senha'}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  disabled={isSubmitting}
-                  className="w-4 h-4 rounded-md border-zinc-300 text-orange-600 focus:ring-orange-600 cursor-pointer"
-                />
-                <span className="text-xs font-bold text-zinc-800">Lembrar usuário</span>
-              </label>
-            </div>
+            <label className="flex items-center gap-2 cursor-pointer select-none pt-0.5">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                disabled={isSubmitting}
+                className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-orange-600 focus:ring-orange-500 cursor-pointer"
+              />
+              <span className="text-xs text-slate-600 dark:text-slate-400">Lembrar usuário</span>
+            </label>
 
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-3.5 px-4 bg-orange-600 hover:bg-orange-700 active:bg-orange-800 text-white font-bold text-sm rounded-xl shadow-md shadow-orange-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-2"
+              className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 dark:hover:bg-orange-500 text-white font-semibold text-sm rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  <span>Validando acesso...</span>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Validando...</span>
                 </>
               ) : (
                 <>
-                  <LogIn className="w-4 h-4 text-white" />
-                  <span>Entrar no Sistema</span>
+                  <LogIn className="w-4 h-4" />
+                  <span>Entrar</span>
                 </>
               )}
             </button>
 
-            <div className="pt-3 border-t border-zinc-200 text-center">
-              <p className="text-xs text-zinc-600 font-medium">
-                Possui um código de convite da administração?{' '}
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Possui um código de convite?{' '}
                 <button
                   type="button"
                   onClick={() => {
@@ -550,7 +517,7 @@ export const LoginView: React.FC = () => {
                     setRegisterError(null);
                     setRegisterSuccess(null);
                   }}
-                  className="font-bold text-orange-700 hover:text-orange-950 underline cursor-pointer"
+                  className="font-semibold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer"
                 >
                   Criar conta
                 </button>
@@ -559,44 +526,39 @@ export const LoginView: React.FC = () => {
           </form>
         )}
 
-        {/* 3. Controlled Registration Form (Invite + Username + Password) */}
+        {/* 3. Invite Registration */}
         {isRegisterMode && (
-          <form onSubmit={handleRegister} className="space-y-3.5 pt-1">
-            <div className="flex items-center gap-2 border-b border-zinc-200 pb-2.5">
+          <form onSubmit={handleRegister} className="space-y-3.5">
+            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
               <button
                 type="button"
                 onClick={() => setIsRegisterMode(false)}
-                className="p-1.5 -ml-1 text-zinc-600 hover:text-zinc-950 rounded-lg hover:bg-zinc-100 transition-colors cursor-pointer"
+                className="p-1.5 -ml-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 title="Voltar ao login"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
-              <div className="flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-orange-600" />
-                <h3 className="text-sm font-bold text-zinc-950 uppercase tracking-wide">
-                  Criar Conta com Convite
-                </h3>
-              </div>
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Criar conta com convite
+              </span>
             </div>
 
             {registerError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 flex items-start gap-2 text-xs text-rose-800 font-bold">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-start gap-2 text-xs text-rose-700 dark:text-rose-300 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{registerError}</span>
               </div>
             )}
 
             {registerSuccess && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 flex items-start gap-2 text-xs text-emerald-800 font-bold">
-                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 flex items-start gap-2 text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{registerSuccess}</span>
               </div>
             )}
 
             <div className="space-y-1">
-              <label htmlFor="reg-name" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Nome Completo *
-              </label>
+              <label htmlFor="reg-name" className={labelClass}>Nome completo</label>
               <input
                 id="reg-name"
                 type="text"
@@ -605,14 +567,12 @@ export const LoginView: React.FC = () => {
                 placeholder="Ex: Carlos Eduardo Silveira"
                 required
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 text-xs font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                className={`${inputClass} px-3.5 text-xs`}
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="reg-username" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Usuário de Login *
-              </label>
+              <label htmlFor="reg-username" className={labelClass}>Usuário de login</label>
               <input
                 id="reg-username"
                 type="text"
@@ -622,15 +582,13 @@ export const LoginView: React.FC = () => {
                 autoComplete="username"
                 required
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 text-xs font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                className={`${inputClass} px-3.5 text-xs`}
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="reg-password" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Senha (mínimo 6 caracteres) *
-              </label>
-              <div className="relative flex items-center">
+              <label htmlFor="reg-password" className={labelClass}>Senha (mínimo 6 caracteres)</label>
+              <div className="relative">
                 <input
                   id="reg-password"
                   type={showRegisterPassword ? 'text' : 'password'}
@@ -640,12 +598,12 @@ export const LoginView: React.FC = () => {
                   autoComplete="new-password"
                   required
                   disabled={isSubmitting}
-                  className="w-full px-3.5 pr-10 py-2.5 text-xs font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                  className={`${inputClass} pl-3.5 pr-10 text-xs`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowRegisterPassword(!showRegisterPassword)}
-                  className="absolute right-3.5 text-zinc-500 hover:text-zinc-950 cursor-pointer"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                   tabIndex={-1}
                 >
                   {showRegisterPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -654,9 +612,7 @@ export const LoginView: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="reg-confirm-password" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                Confirmar Senha *
-              </label>
+              <label htmlFor="reg-confirm-password" className={labelClass}>Confirmar senha</label>
               <input
                 id="reg-confirm-password"
                 type={showRegisterPassword ? 'text' : 'password'}
@@ -666,26 +622,22 @@ export const LoginView: React.FC = () => {
                 autoComplete="new-password"
                 required
                 disabled={isSubmitting}
-                className="w-full px-3.5 py-2.5 text-xs font-semibold text-zinc-950 bg-slate-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                className={`${inputClass} px-3.5 text-xs`}
               />
             </div>
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label htmlFor="reg-invite-code" className="block text-xs font-bold text-zinc-950 uppercase tracking-wider">
-                  Código de Convite *
-                </label>
+                <label htmlFor="reg-invite-code" className={labelClass}>Código de convite</label>
                 {isCheckingInvite && (
-                  <span className="text-[10px] text-zinc-500 flex items-center gap-1 font-semibold">
+                  <span className="text-[11px] text-slate-500 flex items-center gap-1">
                     <Loader2 className="w-3 h-3 animate-spin text-orange-600" />
-                    Verificando...
+                    Verificando
                   </span>
                 )}
               </div>
-              <div className="relative flex items-center">
-                <div className="absolute left-3.5 pointer-events-none text-zinc-500">
-                  <Ticket className="w-4 h-4 text-orange-600" />
-                </div>
+              <div className="relative">
+                <Ticket className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-orange-600 dark:text-orange-400 pointer-events-none" />
                 <input
                   id="reg-invite-code"
                   type="text"
@@ -694,24 +646,26 @@ export const LoginView: React.FC = () => {
                   placeholder="Ex: FIN-8K4P-X92M"
                   required
                   disabled={isSubmitting}
-                  className="w-full pl-10 pr-3.5 py-2.5 text-xs font-mono font-bold tracking-wider text-orange-950 bg-orange-50/50 border border-orange-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-orange-600"
+                  className={`${inputClass} pl-9 pr-3.5 font-mono text-xs tracking-wider`}
                 />
               </div>
 
               {inviteStatusInfo && (
-                <div className={`mt-1.5 p-2 rounded-lg text-[11px] font-bold flex items-center gap-1.5 border ${
-                  inviteStatusInfo.valid
-                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                    : 'bg-rose-50 text-rose-900 border-rose-300'
-                }`}>
+                <div
+                  className={`mt-1.5 p-2 rounded-lg text-[11px] font-medium flex items-center gap-1.5 border ${
+                    inviteStatusInfo.valid
+                      ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                      : 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                  }`}
+                >
                   {inviteStatusInfo.valid ? (
                     <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>Convite válido! Perfil: <strong className="underline">{inviteStatusInfo.role}</strong></span>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Convite válido · Perfil: {inviteStatusInfo.role}</span>
                     </>
                   ) : (
                     <>
-                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>{inviteStatusInfo.error || 'Código inválido ou expirado.'}</span>
                     </>
                   )}
@@ -722,30 +676,19 @@ export const LoginView: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-3 px-4 bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-3"
+              className="w-full py-2.5 px-4 bg-orange-600 hover:bg-orange-700 dark:hover:bg-orange-500 text-white font-semibold text-xs rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-1"
             >
-              {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin text-white" /> : <UserPlus className="w-4 h-4 text-white" />}
-              <span>{isSubmitting ? 'Criando acesso...' : 'Concluir Cadastro'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsRegisterMode(false)}
-              className="w-full py-2 text-xs font-bold text-zinc-600 hover:text-zinc-950 text-center transition-colors cursor-pointer"
-            >
-              Já possui usuário? Fazer Login
+              {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+              <span>{isSubmitting ? 'Criando acesso...' : 'Concluir cadastro'}</span>
             </button>
           </form>
         )}
 
-        {/* Footer */}
-        <div className="pt-2 border-t border-zinc-200 text-center space-y-1">
-          <p className="text-[11px] font-bold text-zinc-600 inline-flex items-center justify-center gap-1.5">
-            <Database className="w-3.5 h-3.5 text-orange-600" />
-            <span>Autenticação via Banco de Dados ({authMode === 'mysql' ? 'MySQL Hostinger' : 'SQLite Local'})</span>
-          </p>
-          <p className="text-[10px] text-zinc-500 font-medium">
-            {companyProfile?.name || 'Supermercado Central'} &bull; Painel Financeiro Protegido
+        {/* Quiet Footer */}
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 inline-flex items-center justify-center gap-1.5">
+            <Database className="w-3 h-3 text-slate-400" />
+            <span>{authMode === 'mysql' ? 'MySQL Hostinger' : 'SQLite local'}</span>
           </p>
         </div>
       </div>
