@@ -20,34 +20,48 @@ import { ColumnMapping, ImportPreviewItem, StatementFileType } from '../src/type
 import { calculateConsolidatedBalance } from '../src/utils/consolidatedBalance';
 import { runFinancialUnitTests } from './financialTests';
 import { getSupabaseClient, isSupabaseConfigured, resetSupabaseClient, diagnoseSupabaseConnection } from './supabaseService';
-import { getSqliteDatabaseInfo, getSqliteDbPath, saveUserProfileSqlite, saveAppSetting, getAppSetting } from './sqliteService';
+import { getSqliteDatabaseInfo, getSqliteDbPath, saveAppSetting, getAppSetting } from './sqliteService';
 import {
-  getUserProfiles,
-  getUserProfileById,
-  getUserProfileByEmail,
-  updateUserStatus,
-  updateUserRole,
+  getAuthDbMode,
+  needsInitialSetup,
+  listDbUsers,
+  createDbUser,
+  authenticateDbUser,
+  createSession,
+  validateSession,
+  revokeSession,
+  updateDbUserStatus,
+  updateDbUserRole,
+  updateDbUserPassword,
+  changeOwnDbUserPassword
+} from './localAuth';
+import {
   getInvites,
   createInvite,
   verifyInviteCode,
-  consumeInviteAndCreateProfile,
   revokeInvite,
   addAuditLog,
-  getAuditLogs,
-  ensureUserIsAdmin,
-  enableMasterUser
+  getAuditLogs
 } from './userManagement';
 
 export const apiRouter = Router();
 
-// Endpoint público para fornecer anon key e URL ao frontend com segurança
-apiRouter.get('/auth/config', (req: Request, res: Response) => {
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-  res.json({
-    supabaseUrl,
-    supabaseAnonKey
-  });
+// Configuração pública de autenticação (informa apenas modo e se precisa criar o primeiro admin)
+apiRouter.get('/auth/config', async (req: Request, res: Response) => {
+  try {
+    const setupRequired = await needsInitialSetup();
+    res.json({
+      authMode: getAuthDbMode(),
+      needsSetup: setupRequired
+    });
+  } catch (err: any) {
+    console.error('[Auth] Erro ao verificar configuração:', err);
+    res.status(503).json({
+      authMode: getAuthDbMode(),
+      needsSetup: false,
+      error: 'Banco de dados de autenticação indisponível no momento.'
+    });
+  }
 });
 
 // Endpoint público para obter perfil cadastral da empresa (usado na tela de login)
@@ -62,19 +76,6 @@ apiRouter.get('/company-profile', (req: Request, res: Response) => {
   }
   res.json({ profile: null });
 });
-
-function getAllowedAdminEmails(): Set<string> {
-  const defaults = ['admin@supermercado.com', 'heltoncorreios@gmail.com'];
-  const extra = (process.env.ADMIN_EMAILS || '')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return new Set([...defaults, ...extra]);
-}
-
-function isPreviewAuthAllowed(): boolean {
-  return process.env.NODE_ENV !== 'production' || process.env.ALLOW_PREVIEW_AUTH === 'true';
-}
 
 function sanitizeSupabaseUrl(rawUrl: string): string | null {
   try {
@@ -96,6 +97,95 @@ function sanitizeSupabaseUrl(rawUrl: string): string | null {
   }
 }
 
+// Criação do primeiro administrador (funciona apenas enquanto não existir nenhum usuário no banco)
+apiRouter.post('/auth/setup', async (req: Request, res: Response) => {
+  try {
+    const setupAllowed = await needsInitialSetup();
+    if (!setupAllowed) {
+      return res.status(403).json({
+        error: 'A configuração inicial já foi concluída. Utilize seu usuário e senha para entrar.'
+      });
+    }
+
+    const { username, name, password } = req.body || {};
+    const created = await createDbUser({
+      username,
+      name: name || 'Administrador Master',
+      password,
+      role: 'ADMINISTRADOR',
+      status: 'ATIVO'
+    });
+
+    if (!created.success || !created.profile) {
+      return res.status(400).json({ error: created.error || 'Não foi possível criar o administrador.' });
+    }
+
+    const token = await createSession(created.profile.id);
+    await addAuditLog({
+      user: created.profile.username || created.profile.email,
+      userName: created.profile.name,
+      action: 'SETUP_ADMIN_INICIAL',
+      description: `Administrador inicial ${created.profile.username} criado no banco (${getAuthDbMode()}).`,
+      entityType: 'USER',
+      entityId: created.profile.id
+    });
+
+    res.status(201).json({
+      success: true,
+      token,
+      profile: created.profile,
+      user: { id: created.profile.id, username: created.profile.username, email: created.profile.email, name: created.profile.name }
+    });
+  } catch (err: unknown) {
+    console.error('[Auth] Erro no setup inicial:', err);
+    res.status(500).json({ error: 'Erro ao criar administrador inicial no banco de dados.' });
+  }
+});
+
+// Login com usuário e senha validados no banco de dados (MySQL Hostinger ou SQLite)
+apiRouter.post('/auth/login', async (req: Request, res: Response) => {
+  try {
+    const { username, password } = req.body || {};
+    const result = await authenticateDbUser(username, password, req.ip || 'unknown');
+    if (!result.success || !result.profile || !result.token) {
+      return res.status(result.statusCode || 401).json({ error: result.error || 'Usuário ou senha inválidos.' });
+    }
+
+    await addAuditLog({
+      user: result.profile.username || result.profile.email,
+      userName: result.profile.name,
+      action: 'LOGIN',
+      description: `${result.profile.name} (${result.profile.username}) entrou no sistema.`,
+      entityType: 'USER',
+      entityId: result.profile.id
+    });
+
+    res.json({
+      success: true,
+      token: result.token,
+      profile: result.profile,
+      user: { id: result.profile.id, username: result.profile.username, email: result.profile.email, name: result.profile.name }
+    });
+  } catch (err: unknown) {
+    console.error('[Auth] Erro no login:', err);
+    res.status(500).json({ error: 'Erro ao validar login no banco de dados.' });
+  }
+});
+
+// Encerrar sessão (revoga o token no banco)
+apiRouter.post('/auth/logout', async (req: Request, res: Response) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.replace('Bearer ', '').trim();
+      await revokeSession(token);
+    }
+    res.json({ success: true });
+  } catch {
+    res.json({ success: true });
+  }
+});
+
 // Validação pública de código de convite para tela de cadastro
 apiRouter.post('/auth/verify-invite', async (req: Request, res: Response) => {
   try {
@@ -113,29 +203,65 @@ apiRouter.post('/auth/verify-invite', async (req: Request, res: Response) => {
       }
     });
   } catch (err: unknown) {
-    res.status(500).json({ valid: false, error: (err as Error).message });
+    res.status(500).json({ valid: false, error: 'Erro ao validar código de convite.' });
   }
 });
 
-// Finalização de cadastro controlado por convite
+// Cadastro controlado por convite (cria login e senha diretamente no banco)
 apiRouter.post('/auth/register-profile', async (req: Request, res: Response) => {
   try {
-    const { userId, name, email, inviteCode } = req.body;
-    if (!userId || !name || !email || !inviteCode) {
-      return res.status(400).json({ error: 'Nome, e-mail, senha e código de convite são obrigatórios.' });
+    const { username, name, email, password, inviteCode } = req.body || {};
+    const targetUsername = username || email;
+    if (!targetUsername || !name || !password || !inviteCode) {
+      return res.status(400).json({ error: 'Usuário, nome, senha e código de convite são obrigatórios.' });
     }
-    const result = await consumeInviteAndCreateProfile({
-      userId,
+
+    const inviteCheck = await verifyInviteCode(inviteCode);
+    if (!inviteCheck.valid || !inviteCheck.invite) {
+      return res.status(400).json({ error: inviteCheck.error || 'Código de convite inválido ou expirado.' });
+    }
+
+    const invite = inviteCheck.invite;
+    const initialStatus = invite.autoActivate === false ? 'PENDENTE' : 'ATIVO';
+
+    const created = await createDbUser({
+      username: targetUsername,
       name,
-      email,
-      inviteCode
+      email: email || targetUsername,
+      password,
+      role: invite.role || 'CONSULTA',
+      status: initialStatus,
+      inviteCode: invite.code,
+      invitedBy: invite.createdBy
     });
-    if (!result.success) {
-      return res.status(400).json({ error: result.error });
+
+    if (!created.success || !created.profile) {
+      return res.status(400).json({ error: created.error || 'Não foi possível concluir o cadastro.' });
     }
-    res.json({ success: true, profile: result.profile });
+
+    // Marcar convite como utilizado no histórico local
+    await revokeInvite(invite.id, created.profile.username || created.profile.email).catch(() => {});
+
+    const token = initialStatus === 'ATIVO' ? await createSession(created.profile.id) : null;
+
+    await addAuditLog({
+      user: created.profile.username || created.profile.email,
+      userName: created.profile.name,
+      action: 'NOVO_CADASTRO',
+      description: `Novo usuário ${created.profile.name} (${created.profile.username}) cadastrado via convite ${invite.code}.`,
+      entityType: 'USER',
+      entityId: created.profile.id
+    });
+
+    res.status(201).json({
+      success: true,
+      token,
+      profile: created.profile,
+      user: { id: created.profile.id, username: created.profile.username, email: created.profile.email, name: created.profile.name }
+    });
   } catch (err: unknown) {
-    res.status(500).json({ error: (err as Error).message });
+    console.error('[Auth] Erro no cadastro por convite:', err);
+    res.status(500).json({ error: 'Erro ao registrar usuário.' });
   }
 });
 
@@ -157,11 +283,13 @@ apiRouter.use(async (req: Request, res: Response, next) => {
   next();
 });
 
-// Middleware de Proteção de Autenticação e Controle de Perfis/Permissões
+// Middleware de Proteção de Autenticação e Controle de Perfis/Permissões (Banco Hostinger MySQL / SQLite)
 apiRouter.use(async (req: Request, res: Response, next) => {
-  // Rotas estritamente públicas que não necessitam de token
   const publicPaths = [
     '/auth/config',
+    '/auth/setup',
+    '/auth/login',
+    '/auth/logout',
     '/auth/verify-invite',
     '/auth/register-profile',
     '/health'
@@ -173,98 +301,28 @@ apiRouter.use(async (req: Request, res: Response, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({
-      error: 'Acesso não autorizado. É necessário estar autenticado para acessar os dados financeiros.'
+      error: 'Acesso não autorizado. Faça login para acessar os dados financeiros.'
     });
   }
 
   const token = authHeader.replace('Bearer ', '').trim();
-  const previewAllowed = isPreviewAuthAllowed();
-
-  // Suporte a modo Preview / Demonstração apenas fora de produção (ou se explicitamente habilitado)
-  if (token === 'preview-admin-token' || token.startsWith('preview-')) {
-    if (!previewAllowed) {
-      return res.status(401).json({
-        error: 'Token de demonstração desativado neste ambiente.'
-      });
-    }
-    const previewAdmin = {
-      id: 'preview-admin-id',
-      name: 'Helton (Administrador Master)',
-      email: 'heltoncorreios@gmail.com',
-      role: 'ADMINISTRADOR' as const,
-      status: 'ATIVO' as const,
-      createdAt: new Date().toISOString(),
-      lastSignInAt: new Date().toISOString()
-    };
-    (req as any).user = { id: previewAdmin.id, email: previewAdmin.email };
-    (req as any).userProfile = previewAdmin;
-    return next();
-  }
-
-  const supabase = getSupabaseClient();
-  if (!supabase) {
-    if (!previewAllowed) {
-      return res.status(503).json({
-        error: 'Serviço de autenticação não configurado neste servidor.'
-      });
-    }
-    const defaultAdmin = {
-      id: 'local-admin-id',
-      name: 'Helton (Administrador Master)',
-      email: 'heltoncorreios@gmail.com',
-      role: 'ADMINISTRADOR' as const,
-      status: 'ATIVO' as const,
-      createdAt: new Date().toISOString(),
-      lastSignInAt: new Date().toISOString()
-    };
-    (req as any).user = { id: defaultAdmin.id, email: defaultAdmin.email };
-    (req as any).userProfile = defaultAdmin;
-    return next();
-  }
 
   try {
-    const { data: { user }, error } = await supabase.auth.getUser(token);
-    if (error || !user) {
+    const profile = await validateSession(token);
+    if (!profile) {
       return res.status(401).json({
-        error: 'Sessão expirada ou inválida. Por favor, realize o login novamente.'
+        error: 'Sessão expirada ou inválida. Faça login novamente.'
       });
     }
 
-    // Obter perfil completo do usuário
-    let profile = await getUserProfileById(user.id);
-    if (!profile && user.email) {
-      profile = await getUserProfileByEmail(user.email);
-    }
-
-    const email = (user.email || '').toLowerCase().trim();
-    const allowedAdmins = getAllowedAdminEmails();
-    const isAdminEmail = allowedAdmins.has(email);
-
-    // Inicialização segura de administrador apenas para e-mails explicitamente autorizados
-    if (isAdminEmail) {
-      profile = await ensureUserIsAdmin(user.email!, user.id, user.user_metadata?.name);
-    } else if (!profile) {
-      profile = {
-        id: user.id,
-        name: user.user_metadata?.name || email.split('@')[0],
-        email: user.email!,
-        role: 'CONSULTA',
-        status: 'ATIVO',
-        createdAt: user.created_at || new Date().toISOString(),
-        lastSignInAt: new Date().toISOString()
-      };
-      const supabaseClient = getSupabaseClient();
-      if (supabaseClient) {
-        try {
-          await supabaseClient.from('user_profiles').upsert([{ id: profile.id, data: profile, updated_at: new Date().toISOString() }]);
-        } catch {}
-      }
-    }
-
-    (req as any).user = user;
+    (req as any).user = {
+      id: profile.id,
+      username: profile.username,
+      email: profile.email,
+      name: profile.name
+    };
     (req as any).userProfile = profile;
 
-    // 1. Verificação de status do usuário (BLOQUEADO ou PENDENTE)
     if (profile.status === 'BLOQUEADO') {
       return res.status(403).json({
         error: 'Acesso bloqueado. Seu usuário foi desativado pelo administrador.',
@@ -279,7 +337,6 @@ apiRouter.use(async (req: Request, res: Response, next) => {
       });
     }
 
-    // 2. Verificação de permissões administrativas
     const isAdminOnlyPath =
       req.path.startsWith('/admin') ||
       req.path.startsWith('/backup') ||
@@ -289,33 +346,26 @@ apiRouter.use(async (req: Request, res: Response, next) => {
       req.path === '/supabase/configure' ||
       req.path === '/supabase/diagnose' ||
       req.path === '/supabase/sync-now' ||
-      req.path === '/auth/enable-master' ||
       (req.path === '/company-profile' && req.method !== 'GET');
 
-    if (isAdminOnlyPath) {
-      if (profile.role !== 'ADMINISTRADOR') {
-        return res.status(403).json({
-          error: 'Acesso não autorizado. Recurso exclusivo para Administradores.',
-          code: 'FORBIDDEN_ROLE'
-        });
-      }
+    if (isAdminOnlyPath && profile.role !== 'ADMINISTRADOR') {
+      return res.status(403).json({
+        error: 'Acesso não autorizado. Recurso exclusivo para Administradores.',
+        code: 'FORBIDDEN_ROLE'
+      });
     }
 
-    // 3. Verificação para importação de extratos (ADMINISTRADOR e FINANCEIRO)
-    if (req.path.startsWith('/import')) {
-      if (profile.role !== 'ADMINISTRADOR' && profile.role !== 'FINANCEIRO') {
-        return res.status(403).json({
-          error: 'Operação de importação não permitida para o seu perfil de acesso.',
-          code: 'FORBIDDEN_ROLE'
-        });
-      }
+    if (req.path.startsWith('/import') && profile.role !== 'ADMINISTRADOR' && profile.role !== 'FINANCEIRO') {
+      return res.status(403).json({
+        error: 'Operação de importação não permitida para o seu perfil de acesso.',
+        code: 'FORBIDDEN_ROLE'
+      });
     }
 
-    // 4. Verificação para perfil CONSULTA (somente leitura - bloqueia POST, PUT, DELETE em dados financeiros)
     if (profile.role === 'CONSULTA' && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
       if (!req.path.startsWith('/auth')) {
         return res.status(403).json({
-          error: 'Perfil de Consulta possui acesso somente para leitura. Não é permitido criar, alterar ou excluir registros.',
+          error: 'Perfil de Consulta possui acesso somente para leitura.',
           code: 'READ_ONLY_PROFILE'
         });
       }
@@ -323,8 +373,9 @@ apiRouter.use(async (req: Request, res: Response, next) => {
 
     next();
   } catch (err) {
-    return res.status(401).json({
-      error: 'Falha na validação da sessão de usuário.'
+    console.error('[Auth] Falha ao validar sessão:', err);
+    return res.status(503).json({
+      error: 'Falha ao validar sessão no banco de dados.'
     });
   }
 });
@@ -345,27 +396,18 @@ apiRouter.post('/company-profile', (req: Request, res: Response) => {
   }
 });
 
-// Confirmar/sincronizar Administrador Master (somente ADMINISTRADOR autenticado, baseado no próprio token)
-apiRouter.post('/auth/enable-master', async (req: Request, res: Response) => {
+// Alterar a própria senha (usuário autenticado)
+apiRouter.post('/auth/change-password', async (req: Request, res: Response) => {
   try {
-    const currentUser = (req as any).user;
-    const currentProfile = (req as any).userProfile;
-    const verifiedEmail = String(currentUser?.email || currentProfile?.email || '').toLowerCase().trim();
-    const verifiedUserId = currentUser?.id || currentProfile?.id;
-    const verifiedName = currentUser?.user_metadata?.name || currentProfile?.name;
-
-    if (!verifiedEmail) {
-      return res.status(400).json({ success: false, error: 'Usuário autenticado sem e-mail válido.' });
+    const currentUser = (req as any).userProfile;
+    const { currentPassword, newPassword } = req.body || {};
+    const result = await changeOwnDbUserPassword(currentUser.id, currentPassword, newPassword);
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
     }
-
-    const profile = await enableMasterUser(verifiedEmail, verifiedUserId ? String(verifiedUserId) : undefined, verifiedName ? String(verifiedName) : undefined);
-    res.json({
-      success: true,
-      message: `Usuário ${profile.email} confirmado com sucesso como ADMINISTRADOR MASTER!`,
-      profile
-    });
-  } catch (err: unknown) {
-    res.status(500).json({ success: false, error: 'Erro ao sincronizar perfil master.' });
+    res.json({ success: true, message: 'Senha alterada com sucesso.' });
+  } catch {
+    res.status(500).json({ error: 'Erro ao alterar senha.' });
   }
 });
 
@@ -570,10 +612,63 @@ apiRouter.get('/auth/me', (req: Request, res: Response) => {
 // ===================== ADMINISTRAÇÃO: USUÁRIOS, CONVITES E AUDITORIA =====================
 apiRouter.get('/admin/users', async (req: Request, res: Response) => {
   try {
-    const users = await getUserProfiles();
-    res.json({ users });
+    const users = await listDbUsers();
+    res.json({ users, authMode: getAuthDbMode() });
   } catch (err: unknown) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: 'Erro ao listar usuários do banco de dados.' });
+  }
+});
+
+apiRouter.post('/admin/users', async (req: Request, res: Response) => {
+  try {
+    const { username, name, email, password, role } = req.body || {};
+    const adminProfile = (req as any).userProfile;
+    const created = await createDbUser({
+      username,
+      name,
+      email,
+      password,
+      role: role || 'CONSULTA',
+      status: 'ATIVO',
+      invitedBy: adminProfile?.username || adminProfile?.email || 'admin'
+    });
+    if (!created.success || !created.profile) {
+      return res.status(400).json({ error: created.error });
+    }
+    await addAuditLog({
+      user: adminProfile?.username || adminProfile?.email || 'admin',
+      userName: adminProfile?.name,
+      action: 'USUARIO_CRIADO',
+      description: `Administrador criou o usuário ${created.profile.name} (${created.profile.username}) com perfil ${created.profile.role}.`,
+      entityType: 'USER',
+      entityId: created.profile.id
+    });
+    res.status(201).json({ success: true, profile: created.profile });
+  } catch (err: unknown) {
+    res.status(500).json({ error: 'Erro ao criar usuário no banco de dados.' });
+  }
+});
+
+apiRouter.post('/admin/users/:id/password', async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { password } = req.body || {};
+    const adminProfile = (req as any).userProfile;
+    const result = await updateDbUserPassword(id, password, id !== adminProfile?.id);
+    if (!result.success) {
+      return res.status(400).json({ error: result.error });
+    }
+    await addAuditLog({
+      user: adminProfile?.username || adminProfile?.email || 'admin',
+      userName: adminProfile?.name,
+      action: 'SENHA_REDEFINIDA',
+      description: `Administrador redefiniu a senha do usuário ID ${id}.`,
+      entityType: 'USER',
+      entityId: id
+    });
+    res.json({ success: true, message: 'Senha atualizada com sucesso.' });
+  } catch (err: unknown) {
+    res.status(500).json({ error: 'Erro ao redefinir senha.' });
   }
 });
 
@@ -581,14 +676,21 @@ apiRouter.post('/admin/users/:id/status', async (req: Request, res: Response) =>
   try {
     const { id } = req.params;
     const { status } = req.body;
-    const adminEmail = (req as any).userProfile?.email || 'admin@supermercado.com';
-    const result = await updateUserStatus(id, status, adminEmail);
+    const adminUser = (req as any).userProfile?.username || (req as any).userProfile?.email || 'admin';
+    const result = await updateDbUserStatus(id, status);
     if (!result.success) {
       return res.status(400).json({ error: result.error });
     }
+    await addAuditLog({
+      user: adminUser,
+      action: 'STATUS_ALTERADO',
+      description: `Status do usuário ${result.profile?.username || id} alterado para ${status}.`,
+      entityType: 'USER',
+      entityId: id
+    });
     res.json({ success: true, profile: result.profile });
   } catch (err: unknown) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: 'Erro ao atualizar status do usuário.' });
   }
 });
 
@@ -596,14 +698,21 @@ apiRouter.post('/admin/users/:id/role', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { role } = req.body;
-    const adminEmail = (req as any).userProfile?.email || 'admin@supermercado.com';
-    const result = await updateUserRole(id, role, adminEmail);
+    const adminUser = (req as any).userProfile?.username || (req as any).userProfile?.email || 'admin';
+    const result = await updateDbUserRole(id, role);
     if (!result.success) {
       return res.status(400).json({ error: result.error });
     }
+    await addAuditLog({
+      user: adminUser,
+      action: 'PERFIL_ALTERADO',
+      description: `Perfil do usuário ${result.profile?.username || id} alterado para ${role}.`,
+      entityType: 'USER',
+      entityId: id
+    });
     res.json({ success: true, profile: result.profile });
   } catch (err: unknown) {
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: 'Erro ao atualizar perfil do usuário.' });
   }
 });
 

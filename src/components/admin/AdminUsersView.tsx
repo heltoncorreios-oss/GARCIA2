@@ -24,7 +24,9 @@ import {
   MessageSquare,
   Sparkles,
   CheckCircle2,
-  Info
+  Info,
+  UserPlus,
+  KeyRound
 } from 'lucide-react';
 import { UserProfile, UserInvite, AuditLogEntry, UserRole, UserStatus } from '../../types';
 import { apiService } from '../../services/api';
@@ -42,6 +44,7 @@ export const AdminUsersView: React.FC = () => {
 
   // Collections
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [authMode, setAuthMode] = useState<'mysql' | 'sqlite' | null>(null);
   const [invites, setInvites] = useState<UserInvite[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
@@ -73,6 +76,22 @@ export const AdminUsersView: React.FC = () => {
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   const [copiedMessage, setCopiedMessage] = useState<boolean>(false);
 
+  // Create Direct User Modal State
+  const [isCreateUserModalOpen, setIsCreateUserModalOpen] = useState<boolean>(false);
+  const [newUserUsername, setNewUserUsername] = useState<string>('');
+  const [newUserName, setNewUserName] = useState<string>('');
+  const [newUserPassword, setNewUserPassword] = useState<string>('');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('FINANCEIRO');
+  const [isCreatingUser, setIsCreatingUser] = useState<boolean>(false);
+  const [createUserError, setCreateUserError] = useState<string | null>(null);
+
+  // Reset Password Modal State
+  const [passwordModalUser, setPasswordModalUser] = useState<UserProfile | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState<string>('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState<string>('');
+  const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
+  const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
+
   const showNotification = (msg: string) => {
     setSuccessNotice(msg);
     setTimeout(() => setSuccessNotice(null), 4000);
@@ -88,6 +107,7 @@ export const AdminUsersView: React.FC = () => {
       ]);
 
       setUsers(usersRes.users || []);
+      if (usersRes.authMode) setAuthMode(usersRes.authMode);
       setInvites(invitesRes.invites || []);
       setAuditLogs(auditRes.logs || []);
     } catch (err: any) {
@@ -144,6 +164,76 @@ export const AdminUsersView: React.FC = () => {
       setError(err.message || 'Falha ao atualizar nível de acesso.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // User Actions: Create Directly in DB
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateUserError(null);
+    const trimmedUsername = newUserUsername.trim().toLowerCase();
+    const trimmedName = newUserName.trim();
+    if (!/^[a-z0-9._@-]{3,60}$/.test(trimmedUsername)) {
+      setCreateUserError('O login deve ter de 3 a 60 caracteres (letras, números, ponto, traço ou sublinhado).');
+      return;
+    }
+    if (!trimmedName) {
+      setCreateUserError('Informe o nome completo do usuário.');
+      return;
+    }
+    if (newUserPassword.length < 6) {
+      setCreateUserError('A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+
+    try {
+      setIsCreatingUser(true);
+      await apiService.createAdminUser({
+        username: trimmedUsername,
+        name: trimmedName,
+        password: newUserPassword,
+        role: newUserRole
+      });
+      setIsCreateUserModalOpen(false);
+      setNewUserUsername('');
+      setNewUserName('');
+      setNewUserPassword('');
+      setNewUserRole('FINANCEIRO');
+      showNotification(`Usuário "${trimmedUsername}" criado com sucesso no banco de dados.`);
+      await loadData();
+    } catch (err: any) {
+      setCreateUserError(err.message || 'Não foi possível criar o usuário.');
+    } finally {
+      setIsCreatingUser(false);
+    }
+  };
+
+  // User Actions: Admin Password Reset
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordModalUser) return;
+    setResetPasswordError(null);
+    if (resetPasswordValue.length < 6) {
+      setResetPasswordError('A nova senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (resetPasswordValue !== resetPasswordConfirm) {
+      setResetPasswordError('As senhas informadas não coincidem.');
+      return;
+    }
+
+    try {
+      setIsResettingPassword(true);
+      await apiService.resetAdminUserPassword(passwordModalUser.id, resetPasswordValue);
+      const label = passwordModalUser.username || passwordModalUser.name;
+      setPasswordModalUser(null);
+      setResetPasswordValue('');
+      setResetPasswordConfirm('');
+      showNotification(`Senha de "${label}" redefinida com sucesso.`);
+    } catch (err: any) {
+      setResetPasswordError(err.message || 'Não foi possível redefinir a senha.');
+    } finally {
+      setIsResettingPassword(false);
     }
   };
 
@@ -259,10 +349,12 @@ export const AdminUsersView: React.FC = () => {
 
   // Filtered Users
   const filteredUsers = users.filter((u) => {
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      (u.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.email || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.inviteCode || '').toLowerCase().includes(searchQuery.toLowerCase());
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.username || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.inviteCode || '').toLowerCase().includes(q);
     const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
     const matchesStatus = statusFilter === 'ALL' || u.status === statusFilter;
     return matchesSearch && matchesRole && matchesStatus;
@@ -359,35 +451,16 @@ export const AdminUsersView: React.FC = () => {
             </h1>
           </div>
           <p className="text-xs text-zinc-600 font-medium mt-1">
-            Gestão restrita de perfis, ativação de colaboradores, geração e envio de convites de acesso.
+            Gestão restrita de perfis, criação de usuários com senha e convites de acesso
+            {authMode && (
+              <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200 font-bold text-[10px]">
+                Banco: {authMode === 'mysql' ? 'MySQL Hostinger' : 'SQLite Local'}
+              </span>
+            )}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={async () => {
-              try {
-                const res = await apiService.enableMasterUser({
-                  email: currentAuthUser?.email || currentProfile?.email,
-                  userId: currentAuthUser?.id || currentProfile?.id,
-                  name: currentProfile?.name
-                });
-                if (res.success) {
-                  showNotification('Perfil Master confirmado com sucesso no Supabase e no banco local!');
-                  await loadData();
-                } else {
-                  setError(res.error || 'Erro ao habilitar master.');
-                }
-              } catch (e: any) {
-                setError(e.message);
-              }
-            }}
-            className="px-3 py-2 text-xs font-bold text-purple-900 bg-purple-50 hover:bg-purple-100 border border-purple-200 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
-            title="Forçar permissões de Administrador Master no Supabase e no SQLite local"
-          >
-            <span>👑 Sincronizar Master</span>
-          </button>
-
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={handleRefresh}
             disabled={refreshing}
@@ -396,6 +469,17 @@ export const AdminUsersView: React.FC = () => {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             <span>Atualizar</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setCreateUserError(null);
+              setIsCreateUserModalOpen(true);
+            }}
+            className="px-4 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-black rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Novo Usuário</span>
           </button>
 
           <button
@@ -471,7 +555,7 @@ export const AdminUsersView: React.FC = () => {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
-                placeholder="Buscar por nome, e-mail ou código de convite..."
+                placeholder="Buscar por nome, login ou código de convite..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-2 text-xs font-medium text-zinc-900 bg-zinc-50 border border-zinc-200 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-orange-600"
@@ -539,7 +623,7 @@ export const AdminUsersView: React.FC = () => {
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-zinc-500 font-mono">{u.email}</div>
+                            <div className="text-[11px] text-zinc-500 font-mono">{u.username || u.email}</div>
                           </td>
 
                           <td className="py-3.5 px-4">
@@ -583,18 +667,33 @@ export const AdminUsersView: React.FC = () => {
                           </td>
 
                           <td className="py-3.5 px-4 text-right">
-                            {!isSelf && (
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
-                                onClick={() => handleToggleStatus(u)}
-                                className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
-                                  u.status === 'ATIVO'
-                                    ? 'text-rose-700 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200'
-                                    : 'text-emerald-700 hover:text-white bg-emerald-50 hover:bg-emerald-600 border border-emerald-200'
-                                }`}
+                                onClick={() => {
+                                  setPasswordModalUser(u);
+                                  setResetPasswordValue('');
+                                  setResetPasswordConfirm('');
+                                  setResetPasswordError(null);
+                                }}
+                                className="px-2.5 py-1 text-xs font-bold text-zinc-700 hover:text-zinc-950 bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 rounded-lg transition-colors cursor-pointer inline-flex items-center gap-1"
+                                title="Redefinir senha deste usuário"
                               >
-                                {u.status === 'ATIVO' ? 'Bloquear' : 'Ativar Acesso'}
+                                <KeyRound className="w-3 h-3" />
+                                <span>Senha</span>
                               </button>
-                            )}
+                              {!isSelf && (
+                                <button
+                                  onClick={() => handleToggleStatus(u)}
+                                  className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-colors cursor-pointer ${
+                                    u.status === 'ATIVO'
+                                      ? 'text-rose-700 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200'
+                                      : 'text-emerald-700 hover:text-white bg-emerald-50 hover:bg-emerald-600 border border-emerald-200'
+                                  }`}
+                                >
+                                  {u.status === 'ATIVO' ? 'Bloquear' : 'Ativar Acesso'}
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1208,6 +1307,195 @@ export const AdminUsersView: React.FC = () => {
                 Concluir
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE DIRECT USER MODAL */}
+      {isCreateUserModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-zinc-200 p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-zinc-900" />
+                <h3 className="text-base font-bold text-zinc-950">Cadastrar Novo Usuário</h3>
+              </div>
+              <button
+                onClick={() => setIsCreateUserModalOpen(false)}
+                className="text-zinc-400 hover:text-zinc-900 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {createUserError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{createUserError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateUser} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                  Usuário (Login) *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newUserUsername}
+                  onChange={(e) => setNewUserUsername(e.target.value)}
+                  placeholder="Ex: joao.financeiro"
+                  className="w-full px-3.5 py-2.5 text-xs font-mono font-semibold text-zinc-900 bg-white border border-zinc-300 rounded-xl focus:ring-2 focus:ring-orange-600 focus:outline-hidden"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                  Nome Completo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="Ex: João Silva"
+                  className="w-full px-3.5 py-2.5 text-xs font-medium text-zinc-900 bg-white border border-zinc-300 rounded-xl focus:ring-2 focus:ring-orange-600 focus:outline-hidden"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                  Senha Inicial *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="Mínimo de 6 caracteres"
+                  className="w-full px-3.5 py-2.5 text-xs font-medium text-zinc-900 bg-white border border-zinc-300 rounded-xl focus:ring-2 focus:ring-orange-600 focus:outline-hidden"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                  Perfil de Acesso *
+                </label>
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as UserRole)}
+                  className="w-full px-3.5 py-2.5 text-xs font-semibold text-zinc-900 bg-zinc-50 border border-zinc-300 rounded-xl focus:ring-2 focus:ring-orange-600 focus:outline-hidden"
+                >
+                  <option value="FINANCEIRO">FINANCEIRO</option>
+                  <option value="OPERADOR">OPERADOR</option>
+                  <option value="CONSULTA">CONSULTA</option>
+                  <option value="ADMINISTRADOR">ADMINISTRADOR</option>
+                </select>
+              </div>
+
+              <div className="pt-3 flex justify-end gap-2 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateUserModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-zinc-600 hover:text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingUser}
+                  className="px-5 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-black rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>{isCreatingUser ? 'Salvando...' : 'Criar Usuário'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RESET PASSWORD MODAL */}
+      {passwordModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md bg-white rounded-3xl border border-zinc-200 p-6 shadow-2xl space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-orange-600" />
+                <h3 className="text-base font-bold text-zinc-950">Redefinir Senha</h3>
+              </div>
+              <button
+                onClick={() => setPasswordModalUser(null)}
+                className="text-zinc-400 hover:text-zinc-900 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-600">
+              Defina uma nova senha para <strong>{passwordModalUser.name}</strong>{' '}
+              (<span className="font-mono">{passwordModalUser.username || passwordModalUser.email}</span>).
+              As sessões ativas desse usuário serão encerradas.
+            </p>
+
+            {resetPasswordError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{resetPasswordError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleResetPassword} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                  Nova Senha *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={resetPasswordValue}
+                  onChange={(e) => setResetPasswordValue(e.target.value)}
+                  placeholder="Mínimo de 6 caracteres"
+                  className="w-full px-3.5 py-2.5 text-xs font-medium text-zinc-900 bg-white border border-zinc-300 rounded-xl focus:ring-2 focus:ring-orange-600 focus:outline-hidden"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-xs font-bold text-zinc-900 uppercase tracking-wider">
+                  Confirmar Nova Senha *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={resetPasswordConfirm}
+                  onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                  placeholder="Repita a nova senha"
+                  className="w-full px-3.5 py-2.5 text-xs font-medium text-zinc-900 bg-white border border-zinc-300 rounded-xl focus:ring-2 focus:ring-orange-600 focus:outline-hidden"
+                />
+              </div>
+
+              <div className="pt-3 flex justify-end gap-2 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setPasswordModalUser(null)}
+                  className="px-4 py-2 text-xs font-bold text-zinc-600 hover:text-zinc-900 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isResettingPassword}
+                  className="px-5 py-2 text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-xl shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{isResettingPassword ? 'Salvando...' : 'Salvar Nova Senha'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

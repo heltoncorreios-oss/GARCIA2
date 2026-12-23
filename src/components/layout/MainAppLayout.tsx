@@ -29,7 +29,7 @@ const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
 };
 
 export const MainAppLayout: React.FC = () => {
-  const { user, profile, signOut, enableMaster } = useAuth();
+  const { user, profile, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -88,23 +88,6 @@ export const MainAppLayout: React.FC = () => {
   const showNotification = (message: string, type: 'success' | 'error' = 'success') => {
     setNotification({ message, type });
     setTimeout(() => setNotification(null), 4000);
-  };
-
-  const handleEnableMaster = async () => {
-    setIsActionLoading(true);
-    try {
-      const res = await enableMaster();
-      if (res.success) {
-        showNotification('Perfil de Administrador Master ativado com sucesso!', 'success');
-        await loadGlobalData();
-      } else {
-        showNotification(res.error || 'Não foi possível ativar perfil master.', 'error');
-      }
-    } catch (err: any) {
-      showNotification(err.message || 'Erro ao comunicar com o servidor.', 'error');
-    } finally {
-      setIsActionLoading(false);
-    }
   };
 
   // Company Profile & Custom Logo State
@@ -196,7 +179,7 @@ export const MainAppLayout: React.FC = () => {
       setOperationTypes([]);
       setPendingReconciliationCount(0);
 
-      // 2. Executar signOut oficial do Supabase
+      // 2. Encerrar sessão no banco de dados
       await signOut();
 
       // 3. Redirecionar com replace: true para impedir retorno pelo botão Voltar
@@ -254,7 +237,7 @@ export const MainAppLayout: React.FC = () => {
         companyProfile={companyProfile}
         userRole={profile?.role || 'ADMINISTRADOR'}
         userName={profile?.name}
-        userEmail={profile?.email || user?.email}
+        userEmail={profile?.username || profile?.email || user?.email}
         onOpenCompanySettings={() => setIsCompanyModalOpen(true)}
         onResetData={() => setIsResetModalOpen(true)}
         onRestoreSampleData={() => setIsRestoreModalOpen(true)}
@@ -291,9 +274,8 @@ export const MainAppLayout: React.FC = () => {
           onRestoreSampleData={() => setIsRestoreModalOpen(true)}
           userRole={profile?.role || 'ADMINISTRADOR'}
           userName={profile?.name}
-          userEmail={profile?.email || user?.email}
+          userEmail={profile?.username || profile?.email || user?.email}
           onSignOut={handleSignOut}
-          onEnableMaster={handleEnableMaster}
         />
 
         {/* Dynamic Page Views */}
@@ -307,17 +289,10 @@ export const MainAppLayout: React.FC = () => {
               <div>
                 <h2 className="text-base font-bold text-zinc-950">Acesso Restrito ao Administrador</h2>
                 <p className="text-xs text-zinc-600 mt-1">
-                  Seu perfil atual está como <strong>{profile?.role || 'CONSULTA'}</strong>. Você pode ativar seus privilégios de Administrador Master agora mesmo:
+                  Seu perfil atual está como <strong>{profile?.role || 'CONSULTA'}</strong>. Solicite a um administrador o ajuste de permissão.
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
-                <button
-                  onClick={handleEnableMaster}
-                  disabled={isActionLoading}
-                  className="px-4 py-2 text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 rounded-xl cursor-pointer shadow-xs disabled:opacity-50"
-                >
-                  👑 Habilitar Usuário Master
-                </button>
+              <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   onClick={() => navigate('/dashboard')}
                   className="px-4 py-2 text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer"
@@ -336,17 +311,10 @@ export const MainAppLayout: React.FC = () => {
               <div>
                 <h2 className="text-base font-bold text-zinc-950">Acesso ao Banco de Dados</h2>
                 <p className="text-xs text-zinc-600 mt-1">
-                  Seu perfil atual está como <strong>{profile?.role || 'CONSULTA'}</strong>. Desbloqueie o painel de sincronização ativando seus privilégios de Administrador Master:
+                  Seu perfil atual está como <strong>{profile?.role || 'CONSULTA'}</strong>. Apenas administradores podem acessar este painel.
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
-                <button
-                  onClick={handleEnableMaster}
-                  disabled={isActionLoading}
-                  className="px-4 py-2 text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 rounded-xl cursor-pointer shadow-xs disabled:opacity-50"
-                >
-                  👑 Habilitar Usuário Master
-                </button>
+              <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   onClick={() => navigate('/dashboard')}
                   className="px-4 py-2 text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer"
@@ -368,14 +336,7 @@ export const MainAppLayout: React.FC = () => {
                   Seu perfil atual (<strong>{profile?.role}</strong>) não possui permissão para importar extratos bancários.
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
-                <button
-                  onClick={handleEnableMaster}
-                  disabled={isActionLoading}
-                  className="px-4 py-2 text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 rounded-xl cursor-pointer shadow-xs disabled:opacity-50"
-                >
-                  👑 Habilitar Usuário Master
-                </button>
+              <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   onClick={() => navigate('/dashboard')}
                   className="px-4 py-2 text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer"
@@ -461,11 +422,10 @@ export const MainAppLayout: React.FC = () => {
                 </p>
               </div>
               <button
-                onClick={handleEnableMaster}
-                disabled={isActionLoading}
-                className="px-4 py-2 text-xs font-bold text-white bg-purple-700 hover:bg-purple-800 rounded-xl cursor-pointer shadow-xs disabled:opacity-50"
+                onClick={() => navigate('/dashboard')}
+                className="px-4 py-2 text-xs font-bold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl cursor-pointer"
               >
-                👑 Habilitar Usuário Master
+                Voltar ao Dashboard
               </button>
             </div>
           )}

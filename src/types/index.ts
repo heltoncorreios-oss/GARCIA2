@@ -435,7 +435,8 @@ export type UserRole = 'ADMINISTRADOR' | 'FINANCEIRO' | 'OPERADOR' | 'CONSULTA';
 export type UserStatus = 'ATIVO' | 'BLOQUEADO' | 'PENDENTE';
 
 export interface UserProfile {
-  id: string; // UUID do Supabase Auth
+  id: string;
+  username?: string;
   name: string;
   email: string;
   role: UserRole;

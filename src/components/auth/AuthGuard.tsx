@@ -74,8 +74,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
           </div>
 
           <div className="w-full p-4 rounded-xl bg-zinc-50 border border-zinc-200 text-left space-y-1 text-xs">
-            <div className="text-zinc-500 font-medium">Conta:</div>
-            <div className="font-bold text-zinc-900">{profile.email}</div>
+            <div className="text-zinc-500 font-medium">Usuário:</div>
+            <div className="font-bold text-zinc-900">{profile.username || profile.email}</div>
             <div className="text-[11px] text-zinc-500">Nome: {profile.name}</div>
           </div>
 
@@ -126,8 +126,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
               <strong className="text-zinc-900">{profile.name}</strong>
             </div>
             <div className="flex justify-between items-center text-zinc-600">
-              <span>E-mail:</span>
-              <strong className="text-zinc-900">{profile.email}</strong>
+              <span>Usuário:</span>
+              <strong className="text-zinc-900">{profile.username || profile.email}</strong>
             </div>
             <div className="flex justify-between items-center text-zinc-600">
               <span>Nível atribuído:</span>

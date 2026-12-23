@@ -479,7 +479,49 @@ export const apiService = {
     return await parseJsonResponse(res, 'Erro ao restaurar dados demonstrativos');
   },
 
-  // ===================== AUTH & USER MANAGEMENT =====================
+  // ===================== AUTH & USER MANAGEMENT (HOSTINGER DB / SQLITE) =====================
+  async getAuthConfig(): Promise<{ authMode: 'mysql' | 'sqlite'; needsSetup: boolean; error?: string }> {
+    const res = await fetch(`${API_BASE}/auth/config`);
+    return await parseJsonResponse(res, 'Erro ao obter configuração de autenticação');
+  },
+
+  async setupInitialAdmin(data: {
+    username: string;
+    name: string;
+    password: string;
+  }): Promise<{ success: boolean; token?: string; user?: any; profile?: any; error?: string }> {
+    const res = await fetch(`${API_BASE}/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    return await parseJsonResponse(res, 'Erro ao criar administrador inicial');
+  },
+
+  async login(username: string, password: string): Promise<{ success: boolean; token?: string; user?: any; profile?: any; error?: string }> {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    return await parseJsonResponse(res, 'Erro ao realizar login');
+  },
+
+  async logout(): Promise<void> {
+    try {
+      await authFetch(`${API_BASE}/auth/logout`, { method: 'POST' }, 0);
+    } catch {}
+  },
+
+  async changePassword(currentPassword: string, newPassword: string): Promise<{ success: boolean; message?: string }> {
+    const res = await authFetch(`${API_BASE}/auth/change-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+    return await parseJsonResponse(res, 'Erro ao alterar senha');
+  },
+
   async getAuthMe(): Promise<{ user: any; profile: any }> {
     const res = await authFetch(`${API_BASE}/auth/me`);
     return await parseJsonResponse(res, 'Erro ao obter dados do usuário');
@@ -495,11 +537,12 @@ export const apiService = {
   },
 
   async registerProfile(data: {
-    userId: string;
+    username: string;
     name: string;
-    email: string;
+    password: string;
     inviteCode: string;
-  }): Promise<{ success: boolean; profile?: any; error?: string }> {
+    email?: string;
+  }): Promise<{ success: boolean; token?: string; user?: any; profile?: any; error?: string }> {
     const res = await fetch(`${API_BASE}/auth/register-profile`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -508,9 +551,33 @@ export const apiService = {
     return await parseJsonResponse(res, 'Erro ao registrar perfil de usuário');
   },
 
-  async getAdminUsers(): Promise<{ users: any[] }> {
+  async getAdminUsers(): Promise<{ users: any[]; authMode?: 'mysql' | 'sqlite' }> {
     const res = await authFetch(`${API_BASE}/admin/users`);
     return await parseJsonResponse(res, 'Erro ao carregar lista de usuários');
+  },
+
+  async createAdminUser(data: {
+    username: string;
+    name: string;
+    password: string;
+    role: string;
+    email?: string;
+  }): Promise<{ success: boolean; profile?: any }> {
+    const res = await authFetch(`${API_BASE}/admin/users`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    return await parseJsonResponse(res, 'Erro ao criar usuário');
+  },
+
+  async resetAdminUserPassword(id: string, password: string): Promise<{ success: boolean; message?: string }> {
+    const res = await authFetch(`${API_BASE}/admin/users/${id}/password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password })
+    });
+    return await parseJsonResponse(res, 'Erro ao redefinir senha');
   },
 
   async updateUserStatus(id: string, status: string): Promise<{ success: boolean; profile?: any }> {
@@ -597,15 +664,6 @@ export const apiService = {
       headers: { 'Content-Type': 'application/json' }
     });
     return await parseJsonResponse(res, 'Erro ao sincronizar dados com o Supabase');
-  },
-
-  async enableMasterUser(params?: { email?: string; userId?: string; name?: string }): Promise<{ success: boolean; message?: string; profile?: any; error?: string }> {
-    const res = await authFetch(`${API_BASE}/auth/enable-master`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params || {})
-    });
-    return await parseJsonResponse(res, 'Erro ao habilitar perfil de Administrador Master');
   },
 
   async configureSupabase(credentials: {
