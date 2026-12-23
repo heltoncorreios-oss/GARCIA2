@@ -133,6 +133,14 @@ GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role
     setTimeout(() => setCopied(false), 2500);
   };
 
+  const handleDownloadSqlite = async () => {
+    try {
+      await apiService.downloadSqliteBackup();
+    } catch (err: any) {
+      setSyncMessage({ text: err.message || 'Erro ao baixar cópia do banco SQLite.', isError: true });
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -170,15 +178,15 @@ GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role
             </button>
           )}
 
-          <a
-            href="/api/sqlite/download"
-            download
-            className="inline-flex items-center gap-2 px-3.5 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
+          <button
+            type="button"
+            onClick={handleDownloadSqlite}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
             title="Baixar arquivo supermarket.sqlite completo para backup local"
           >
             <Download className="w-4 h-4 text-emerald-400" />
             <span>Baixar Banco SQLite</span>
-          </a>
+          </button>
 
           <button
             onClick={handleCopy}
@@ -251,14 +259,14 @@ GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role
                 <span className="font-bold text-zinc-950 mr-1">Caminho:</span>
                 {sqliteStatus.path || 'data/supermarket.sqlite'}
               </div>
-              <a
-                href="/api/sqlite/download"
-                download
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-700 hover:text-orange-900 shrink-0"
+              <button
+                type="button"
+                onClick={handleDownloadSqlite}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-orange-700 hover:text-orange-900 shrink-0 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Exportar cópia .sqlite</span>
-              </a>
+              </button>
             </div>
           </div>
         )}

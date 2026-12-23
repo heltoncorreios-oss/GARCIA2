@@ -50,7 +50,7 @@ apiRouter.get('/auth/config', (req: Request, res: Response) => {
   });
 });
 
-// Endpoint para obter perfil cadastral da empresa
+// Endpoint público para obter perfil cadastral da empresa (usado na tela de login)
 apiRouter.get('/company-profile', (req: Request, res: Response) => {
   try {
     const raw = getAppSetting('company_profile');
@@ -63,217 +63,38 @@ apiRouter.get('/company-profile', (req: Request, res: Response) => {
   res.json({ profile: null });
 });
 
-// Endpoint para salvar dados cadastrais da empresa
-apiRouter.post('/company-profile', (req: Request, res: Response) => {
+function getAllowedAdminEmails(): Set<string> {
+  const defaults = ['admin@supermercado.com', 'heltoncorreios@gmail.com'];
+  const extra = (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return new Set([...defaults, ...extra]);
+}
+
+function isPreviewAuthAllowed(): boolean {
+  return process.env.NODE_ENV !== 'production' || process.env.ALLOW_PREVIEW_AUTH === 'true';
+}
+
+function sanitizeSupabaseUrl(rawUrl: string): string | null {
   try {
-    const profile = req.body?.profile || req.body;
-    if (profile && typeof profile === 'object') {
-      saveAppSetting('company_profile', JSON.stringify(profile));
-      return res.json({ success: true, profile });
+    const trimmed = rawUrl.trim().replace(/^["']|["']$/g, '').replace(/[\r\n]/g, '').replace(/\/$/, '');
+    const parsed = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
+    if (parsed.protocol === 'https:') {
+      return parsed.origin;
     }
-    res.status(400).json({ success: false, error: 'Perfil inválido' });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+      process.env.NODE_ENV !== 'production'
+    ) {
+      return parsed.origin;
+    }
+    return null;
+  } catch {
+    return null;
   }
-});
-
-// Endpoint público para habilitar o usuário atual como Administrador Master irrestrito (suporta GET e POST)
-apiRouter.all('/auth/enable-master', async (req: Request, res: Response) => {
-  try {
-    let email = req.body?.email || req.query?.email;
-    let userId = req.body?.userId || req.query?.userId;
-    let name = req.body?.name || req.query?.name;
-
-    const currentUser = (req as any).user;
-    const currentProfile = (req as any).userProfile;
-
-    if (currentUser) {
-      userId = currentUser.id || userId;
-      email = currentUser.email || email;
-      name = currentUser.user_metadata?.name || currentProfile?.name || name;
-    }
-
-    if (!email) {
-      email = 'heltoncorreios@gmail.com';
-    }
-
-    const profile = await enableMasterUser(String(email), userId ? String(userId) : undefined, name ? String(name) : undefined);
-    res.json({
-      success: true,
-      message: `Usuário ${profile.email} habilitado com sucesso como ADMINISTRADOR MASTER!`,
-      profile
-    });
-  } catch (err: unknown) {
-    res.status(500).json({ success: false, error: (err as Error).message });
-  }
-});
-
-// Endpoint de diagnóstico completo do Supabase
-apiRouter.get('/supabase/diagnose', async (req: Request, res: Response) => {
-  try {
-    const diag = await diagnoseSupabaseConnection();
-    res.json(diag);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Erro ao realizar diagnóstico.' });
-  }
-});
-
-// Endpoint para verificar o status de conexão com o Supabase e repositório
-apiRouter.get('/supabase/status', async (req: Request, res: Response) => {
-  const diag = await diagnoseSupabaseConnection();
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  const dbUrl = process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL || '';
-
-  res.json({
-    configured: diag.urlConfigured && diag.keyConfigured,
-    connected: diag.connected,
-    tablesReady: diag.transactionsAccessible,
-    rlsBlocked: !diag.insertPermitted,
-    supabaseUrl: url ? url.replace(/https:\/\/(.*?)\.supabase\.co/, 'https://[PROJECT_ID].supabase.co') : '',
-    hasAnonKey: Boolean(anonKey),
-    hasServiceRoleKey: Boolean(serviceRoleKey),
-    hasDatabaseUrl: Boolean(dbUrl),
-    errorCategory: diag.errorCategory,
-    error: diag.detailedError,
-    baseDataInitAllowed: diag.baseDataInitAllowed,
-    baseDataInitReason: diag.baseDataInitReason,
-    diagnostic: diag
-  });
-});
-
-// Endpoint para forçar sincronização imediata do banco local para o Supabase
-apiRouter.post('/supabase/sync-now', async (req: Request, res: Response) => {
-  try {
-    if (!isSupabaseConfigured()) {
-      return res.status(400).json({ success: false, error: 'Supabase não está configurado com URL e chave.' });
-    }
-    const success = await db.syncAllToSupabase();
-    if (success) {
-      res.json({ success: true, message: 'Todos os dados foram sincronizados com sucesso no Supabase!' });
-    } else {
-      res.status(500).json({
-        success: false,
-        error: 'Erro na sincronização de dados. Verifique se o RLS foi desativado no SQL Editor do Supabase (código 42501) ou adicione a Service Role Key.'
-      });
-    }
-  } catch (err: unknown) {
-    res.status(500).json({ success: false, error: (err as Error).message });
-  }
-});
-
-// Endpoint para configurar credenciais do Supabase dinamicamente e salvar no .env
-apiRouter.post('/supabase/configure', async (req: Request, res: Response) => {
-  try {
-    const { supabaseUrl, supabaseAnonKey, supabaseServiceRoleKey } = req.body || {};
-    if (!supabaseUrl || !supabaseAnonKey) {
-      return res.status(400).json({ error: 'URL e Anon Key do Supabase são obrigatórias.' });
-    }
-
-    let cleanUrl = supabaseUrl.trim().replace(/^["']|["']$/g, '').replace(/[\r\n]/g, '').replace(/\/$/, '');
-    if (cleanUrl && !cleanUrl.startsWith('http')) {
-      cleanUrl = 'https://' + cleanUrl;
-    }
-    const cleanAnon = supabaseAnonKey.trim().replace(/^["']|["']$/g, '').replace(/[\r\n]/g, '');
-    const cleanService = supabaseServiceRoleKey ? supabaseServiceRoleKey.trim().replace(/^["']|["']$/g, '').replace(/[\r\n]/g, '') : '';
-
-    process.env.SUPABASE_URL = cleanUrl;
-    process.env.VITE_SUPABASE_URL = cleanUrl;
-    process.env.SUPABASE_ANON_KEY = cleanAnon;
-    process.env.VITE_SUPABASE_ANON_KEY = cleanAnon;
-    if (cleanService) {
-      process.env.SUPABASE_SERVICE_ROLE_KEY = cleanService;
-    }
-
-    // Persistir no SQLite local para garantir persistência mesmo após reiniciar
-    try {
-      saveAppSetting('SUPABASE_URL', cleanUrl);
-      saveAppSetting('SUPABASE_ANON_KEY', cleanAnon);
-      if (cleanService) {
-        saveAppSetting('SUPABASE_SERVICE_ROLE_KEY', cleanService);
-      }
-    } catch (err) {
-      console.error('[SQLite] Erro ao salvar configurações no SQLite:', err);
-    }
-
-    const envPath = path.join(process.cwd(), '.env');
-    let envContent = '';
-    try {
-      if (fs.existsSync(envPath)) {
-        envContent = fs.readFileSync(envPath, 'utf8');
-      }
-    } catch {}
-
-    const updateEnvVar = (content: string, key: string, val: string) => {
-      const regex = new RegExp(`^${key}=.*`, 'm');
-      if (regex.test(content)) {
-        return content.replace(regex, `${key}="${val}"`);
-      } else {
-        return content + `\n${key}="${val}"\n`;
-      }
-    };
-
-    envContent = updateEnvVar(envContent, 'SUPABASE_URL', cleanUrl);
-    envContent = updateEnvVar(envContent, 'SUPABASE_ANON_KEY', cleanAnon);
-    if (cleanService) {
-      envContent = updateEnvVar(envContent, 'SUPABASE_SERVICE_ROLE_KEY', cleanService);
-    }
-
-    fs.writeFileSync(envPath, envContent, 'utf8');
-
-    resetSupabaseClient();
-    const client = getSupabaseClient();
-    let connected = false;
-    let errorMsg = null;
-    if (client) {
-      const { error } = await client.from('bank_accounts').select('id').limit(1);
-      if (!error || error.code === 'PGRST116' || error.message.includes('relation')) {
-        connected = true;
-      } else {
-        errorMsg = error.message;
-      }
-    }
-
-    res.json({ success: true, connected, error: errorMsg });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Erro ao salvar configuração do Supabase.' });
-  }
-});
-
-// Endpoint para verificar status do banco SQLite local
-apiRouter.get('/sqlite/status', (req: Request, res: Response) => {
-  try {
-    const info = getSqliteDatabaseInfo();
-    res.json({
-      success: true,
-      engine: 'SQLite (Node.js native DatabaseSync)',
-      status: 'ONLINE',
-      ...info
-    });
-  } catch (err: any) {
-    res.status(500).json({
-      success: false,
-      error: err.message
-    });
-  }
-});
-
-// Endpoint para download do arquivo de banco de dados SQLite (.sqlite)
-apiRouter.get('/sqlite/download', (req: Request, res: Response) => {
-  try {
-    const dbPath = getSqliteDbPath();
-    if (!fs.existsSync(dbPath)) {
-      return res.status(404).json({ error: 'Arquivo do banco SQLite não encontrado.' });
-    }
-    const filename = path.basename(dbPath);
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.setHeader('Content-Type', 'application/vnd.sqlite3');
-    fs.createReadStream(dbPath).pipe(res);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
+}
 
 // Validação pública de código de convite para tela de cadastro
 apiRouter.post('/auth/verify-invite', async (req: Request, res: Response) => {
@@ -338,20 +159,14 @@ apiRouter.use(async (req: Request, res: Response, next) => {
 
 // Middleware de Proteção de Autenticação e Controle de Perfis/Permissões
 apiRouter.use(async (req: Request, res: Response, next) => {
-  // Rotas públicas que não necessitam de token
+  // Rotas estritamente públicas que não necessitam de token
   const publicPaths = [
     '/auth/config',
     '/auth/verify-invite',
     '/auth/register-profile',
-    '/health',
-    '/sample-data',
-    '/database/schema-sql',
-    '/supabase/status',
-    '/sqlite/status',
-    '/auth/enable-master',
-    '/company-profile'
+    '/health'
   ];
-  if (publicPaths.includes(req.path)) {
+  if (publicPaths.includes(req.path) || (req.path === '/company-profile' && req.method === 'GET')) {
     return next();
   }
 
@@ -363,9 +178,15 @@ apiRouter.use(async (req: Request, res: Response, next) => {
   }
 
   const token = authHeader.replace('Bearer ', '').trim();
+  const previewAllowed = isPreviewAuthAllowed();
 
-  // Suporte a modo Preview / Demonstração no ambiente de desenvolvimento ou sem Supabase
+  // Suporte a modo Preview / Demonstração apenas fora de produção (ou se explicitamente habilitado)
   if (token === 'preview-admin-token' || token.startsWith('preview-')) {
+    if (!previewAllowed) {
+      return res.status(401).json({
+        error: 'Token de demonstração desativado neste ambiente.'
+      });
+    }
     const previewAdmin = {
       id: 'preview-admin-id',
       name: 'Helton (Administrador Master)',
@@ -382,6 +203,11 @@ apiRouter.use(async (req: Request, res: Response, next) => {
 
   const supabase = getSupabaseClient();
   if (!supabase) {
+    if (!previewAllowed) {
+      return res.status(503).json({
+        error: 'Serviço de autenticação não configurado neste servidor.'
+      });
+    }
     const defaultAdmin = {
       id: 'local-admin-id',
       name: 'Helton (Administrador Master)',
@@ -411,13 +237,10 @@ apiRouter.use(async (req: Request, res: Response, next) => {
     }
 
     const email = (user.email || '').toLowerCase().trim();
-    const isAdminEmail =
-      email === 'admin@supermercado.com' ||
-      email === 'heltoncorreios@gmail.com' ||
-      email.includes('helton') ||
-      email.startsWith('admin@');
+    const allowedAdmins = getAllowedAdminEmails();
+    const isAdminEmail = allowedAdmins.has(email);
 
-    // Inicialização segura de administrador inicial caso ainda não cadastrado na base de perfis
+    // Inicialização segura de administrador apenas para e-mails explicitamente autorizados
     if (isAdminEmail) {
       profile = await ensureUserIsAdmin(user.email!, user.id, user.user_metadata?.name);
     } else if (!profile) {
@@ -456,8 +279,20 @@ apiRouter.use(async (req: Request, res: Response, next) => {
       });
     }
 
-    // 2. Verificação de permissões administrativas (/admin/*, /reset-data, /restore-sample-data)
-    if (req.path.startsWith('/admin') || req.path === '/reset-data' || req.path === '/restore-sample-data') {
+    // 2. Verificação de permissões administrativas
+    const isAdminOnlyPath =
+      req.path.startsWith('/admin') ||
+      req.path.startsWith('/backup') ||
+      req.path === '/reset-data' ||
+      req.path === '/restore-sample-data' ||
+      req.path === '/sqlite/download' ||
+      req.path === '/supabase/configure' ||
+      req.path === '/supabase/diagnose' ||
+      req.path === '/supabase/sync-now' ||
+      req.path === '/auth/enable-master' ||
+      (req.path === '/company-profile' && req.method !== 'GET');
+
+    if (isAdminOnlyPath) {
       if (profile.role !== 'ADMINISTRADOR') {
         return res.status(403).json({
           error: 'Acesso não autorizado. Recurso exclusivo para Administradores.',
@@ -491,6 +326,236 @@ apiRouter.use(async (req: Request, res: Response, next) => {
     return res.status(401).json({
       error: 'Falha na validação da sessão de usuário.'
     });
+  }
+});
+
+// ===================== ROTAS PROTEGIDAS DE CONFIGURAÇÃO & ADMIN =====================
+
+// Salvar dados cadastrais da empresa (somente ADMINISTRADOR)
+apiRouter.post('/company-profile', (req: Request, res: Response) => {
+  try {
+    const profile = req.body?.profile || req.body;
+    if (profile && typeof profile === 'object') {
+      saveAppSetting('company_profile', JSON.stringify(profile));
+      return res.json({ success: true, profile });
+    }
+    res.status(400).json({ success: false, error: 'Perfil inválido' });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: 'Erro ao salvar perfil da empresa.' });
+  }
+});
+
+// Confirmar/sincronizar Administrador Master (somente ADMINISTRADOR autenticado, baseado no próprio token)
+apiRouter.post('/auth/enable-master', async (req: Request, res: Response) => {
+  try {
+    const currentUser = (req as any).user;
+    const currentProfile = (req as any).userProfile;
+    const verifiedEmail = String(currentUser?.email || currentProfile?.email || '').toLowerCase().trim();
+    const verifiedUserId = currentUser?.id || currentProfile?.id;
+    const verifiedName = currentUser?.user_metadata?.name || currentProfile?.name;
+
+    if (!verifiedEmail) {
+      return res.status(400).json({ success: false, error: 'Usuário autenticado sem e-mail válido.' });
+    }
+
+    const profile = await enableMasterUser(verifiedEmail, verifiedUserId ? String(verifiedUserId) : undefined, verifiedName ? String(verifiedName) : undefined);
+    res.json({
+      success: true,
+      message: `Usuário ${profile.email} confirmado com sucesso como ADMINISTRADOR MASTER!`,
+      profile
+    });
+  } catch (err: unknown) {
+    res.status(500).json({ success: false, error: 'Erro ao sincronizar perfil master.' });
+  }
+});
+
+// Diagnóstico completo do Supabase (somente ADMINISTRADOR)
+apiRouter.get('/supabase/diagnose', async (req: Request, res: Response) => {
+  try {
+    const diag = await diagnoseSupabaseConnection();
+    res.json(diag);
+  } catch (err: any) {
+    res.status(500).json({ error: 'Erro ao realizar diagnóstico.' });
+  }
+});
+
+// Status de conexão com o Supabase (autenticado; detalhes completos apenas para ADMINISTRADOR)
+apiRouter.get('/supabase/status', async (req: Request, res: Response) => {
+  const isAdmin = (req as any).userProfile?.role === 'ADMINISTRADOR';
+  const diag = await diagnoseSupabaseConnection();
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const dbUrl = process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL || '';
+
+  res.json({
+    configured: diag.urlConfigured && diag.keyConfigured,
+    connected: diag.connected,
+    tablesReady: diag.transactionsAccessible,
+    rlsBlocked: !diag.insertPermitted,
+    supabaseUrl: url ? url.replace(/https:\/\/(.*?)\.supabase\.co/, 'https://[PROJECT_ID].supabase.co') : '',
+    hasAnonKey: Boolean(anonKey),
+    hasServiceRoleKey: Boolean(serviceRoleKey),
+    hasDatabaseUrl: Boolean(dbUrl),
+    errorCategory: isAdmin ? diag.errorCategory : undefined,
+    error: isAdmin ? diag.detailedError : undefined,
+    baseDataInitAllowed: diag.baseDataInitAllowed,
+    baseDataInitReason: isAdmin ? diag.baseDataInitReason : undefined,
+    diagnostic: isAdmin ? diag : undefined
+  });
+});
+
+// Forçar sincronização imediata do banco local para o Supabase (somente ADMINISTRADOR)
+apiRouter.post('/supabase/sync-now', async (req: Request, res: Response) => {
+  try {
+    if (!isSupabaseConfigured()) {
+      return res.status(400).json({ success: false, error: 'Supabase não está configurado com URL e chave.' });
+    }
+    const success = await db.syncAllToSupabase();
+    if (success) {
+      res.json({ success: true, message: 'Todos os dados foram sincronizados com sucesso no Supabase!' });
+    } else {
+      res.status(500).json({
+        success: false,
+        error: 'Erro na sincronização de dados. Verifique as políticas RLS ou a Service Role Key no Supabase.'
+      });
+    }
+  } catch (err: unknown) {
+    res.status(500).json({ success: false, error: 'Erro ao sincronizar dados com o Supabase.' });
+  }
+});
+
+// Configurar credenciais do Supabase dinamicamente (somente ADMINISTRADOR; persiste no SQLite sem gravar .env em produção)
+apiRouter.post('/supabase/configure', async (req: Request, res: Response) => {
+  try {
+    const { supabaseUrl, supabaseAnonKey, supabaseServiceRoleKey } = req.body || {};
+    if (!supabaseUrl || !supabaseAnonKey || typeof supabaseUrl !== 'string' || typeof supabaseAnonKey !== 'string') {
+      return res.status(400).json({ error: 'URL e Anon Key do Supabase são obrigatórias.' });
+    }
+
+    const cleanUrl = sanitizeSupabaseUrl(supabaseUrl);
+    if (!cleanUrl) {
+      return res.status(400).json({ error: 'URL do Supabase inválida. Utilize uma URL https:// válida.' });
+    }
+
+    const cleanAnon = supabaseAnonKey.trim().replace(/^["']|["']$/g, '').replace(/[\r\n]/g, '');
+    const cleanService = typeof supabaseServiceRoleKey === 'string'
+      ? supabaseServiceRoleKey.trim().replace(/^["']|["']$/g, '').replace(/[\r\n]/g, '')
+      : '';
+
+    if (!cleanAnon || /[\r\n\0]/.test(cleanAnon) || /[\r\n\0]/.test(cleanService)) {
+      return res.status(400).json({ error: 'Chaves do Supabase contêm caracteres inválidos.' });
+    }
+
+    process.env.SUPABASE_URL = cleanUrl;
+    process.env.VITE_SUPABASE_URL = cleanUrl;
+    process.env.SUPABASE_ANON_KEY = cleanAnon;
+    process.env.VITE_SUPABASE_ANON_KEY = cleanAnon;
+    if (cleanService) {
+      process.env.SUPABASE_SERVICE_ROLE_KEY = cleanService;
+    }
+
+    // Persistir no SQLite local para garantir persistência após reinicialização
+    try {
+      saveAppSetting('SUPABASE_URL', cleanUrl);
+      saveAppSetting('SUPABASE_ANON_KEY', cleanAnon);
+      if (cleanService) {
+        saveAppSetting('SUPABASE_SERVICE_ROLE_KEY', cleanService);
+      }
+    } catch (err) {
+      console.error('[SQLite] Erro ao salvar configurações no SQLite:', err);
+    }
+
+    // Só grava arquivo .env se explicitamente habilitado em ambiente local controlado
+    if (process.env.ALLOW_ENV_FILE_WRITE === 'true') {
+      const envPath = path.join(process.cwd(), '.env');
+      let envContent = '';
+      try {
+        if (fs.existsSync(envPath)) {
+          envContent = fs.readFileSync(envPath, 'utf8');
+        }
+      } catch {}
+
+      const updateEnvVar = (content: string, key: string, val: string) => {
+        const safeVal = JSON.stringify(val);
+        const regex = new RegExp(`^${key}=.*`, 'm');
+        if (regex.test(content)) {
+          return content.replace(regex, `${key}=${safeVal}`);
+        }
+        return content + `\n${key}=${safeVal}\n`;
+      };
+
+      envContent = updateEnvVar(envContent, 'SUPABASE_URL', cleanUrl);
+      envContent = updateEnvVar(envContent, 'SUPABASE_ANON_KEY', cleanAnon);
+      if (cleanService) {
+        envContent = updateEnvVar(envContent, 'SUPABASE_SERVICE_ROLE_KEY', cleanService);
+      }
+      fs.writeFileSync(envPath, envContent, { encoding: 'utf8', mode: 0o600 });
+    }
+
+    resetSupabaseClient();
+    const client = getSupabaseClient();
+    let connected = false;
+    let errorMsg = null;
+    if (client) {
+      const { error } = await client.from('bank_accounts').select('id').limit(1);
+      if (!error || error.code === 'PGRST116' || error.message.includes('relation')) {
+        connected = true;
+      } else {
+        errorMsg = error.message;
+      }
+    }
+
+    res.json({ success: true, connected, error: errorMsg });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Erro ao salvar configuração do Supabase.' });
+  }
+});
+
+// Status do banco SQLite local (autenticado; oculta caminho absoluto para não-administradores)
+apiRouter.get('/sqlite/status', (req: Request, res: Response) => {
+  try {
+    const isAdmin = (req as any).userProfile?.role === 'ADMINISTRADOR';
+    const info = getSqliteDatabaseInfo();
+    res.json({
+      success: true,
+      engine: 'SQLite (Node.js native DatabaseSync)',
+      status: 'ONLINE',
+      sizeBytes: info.sizeBytes,
+      sizeFormatted: info.sizeFormatted,
+      tables: info.tables,
+      path: isAdmin ? path.basename(info.path) : undefined
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: 'Erro ao verificar status do banco de dados.'
+    });
+  }
+});
+
+// Download do arquivo de banco de dados SQLite (exclusivo ADMINISTRADOR)
+apiRouter.get('/sqlite/download', (req: Request, res: Response) => {
+  try {
+    const dbPath = getSqliteDbPath();
+    if (!fs.existsSync(dbPath)) {
+      return res.status(404).json({ error: 'Arquivo do banco SQLite não encontrado.' });
+    }
+    const filename = path.basename(dbPath).replace(/[^a-zA-Z0-9._-]/g, '_');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Type', 'application/vnd.sqlite3');
+    res.setHeader('Cache-Control', 'no-store');
+    const stream = fs.createReadStream(dbPath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Erro ao ler o arquivo do banco de dados.' });
+      } else {
+        res.end();
+      }
+    });
+    stream.pipe(res);
+  } catch (err: any) {
+    res.status(500).json({ error: 'Erro ao exportar banco de dados SQLite.' });
   }
 });
 
@@ -999,8 +1064,11 @@ apiRouter.post('/import/analyze', async (req: Request, res: Response) => {
     if (detectedType === 'XLSX') {
       let stringRows: string[][] = [];
       if (fileBase64) {
+        if (typeof fileBase64 !== 'string' || fileBase64.length > 8 * 1024 * 1024) {
+          return res.status(413).json({ error: 'Arquivo XLSX excede o limite máximo permitido (6 MB).' });
+        }
         const buffer = Buffer.from(fileBase64, 'base64');
-        const workbook = XLSX.read(buffer, { type: 'buffer' });
+        const workbook = XLSX.read(buffer, { type: 'buffer', sheetRows: 20000 });
         const firstSheetName = workbook.SheetNames && workbook.SheetNames.length > 0 ? workbook.SheetNames[0] : null;
         if (firstSheetName && workbook.Sheets[firstSheetName]) {
           const worksheet = workbook.Sheets[firstSheetName];

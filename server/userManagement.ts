@@ -731,11 +731,29 @@ export async function consumeInviteAndCreateProfile(data: {
     return { success: false, error: error || 'Código de convite inválido ou expirado.' };
   }
 
+  const normalizedEmail = data.email.trim().toLowerCase();
+
+  // Respeitar vínculo de e-mail do convite quando definido
+  if (invite.recipientEmail && invite.recipientEmail.trim().toLowerCase() !== normalizedEmail) {
+    return { success: false, error: 'Este código de convite foi emitido para outro endereço de e-mail.' };
+  }
+
+  // Impedir sobrescrita de conta existente (ex: administrador)
+  if (cachedProfiles.has(data.userId)) {
+    return { success: false, error: 'Este identificador de usuário já possui um perfil cadastrado.' };
+  }
+  const existingEmail = Array.from(cachedProfiles.values()).find(
+    (p) => p.email.toLowerCase() === normalizedEmail
+  );
+  if (existingEmail) {
+    return { success: false, error: 'Já existe um usuário cadastrado com este e-mail.' };
+  }
+
   const now = new Date().toISOString();
 
   // 1. Atualizar convite para UTILIZADO
   invite.used = true;
-  invite.usedBy = data.email.toLowerCase();
+  invite.usedBy = normalizedEmail;
   invite.usedAt = now;
   invite.status = 'UTILIZADO';
   cachedInvites.set(invite.id, invite);

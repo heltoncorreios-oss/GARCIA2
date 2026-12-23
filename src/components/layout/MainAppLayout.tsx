@@ -17,6 +17,7 @@ import { BankAccount, Category, OperationTypeInfo, CompanyProfile } from '../../
 import { apiService } from '../../services/api';
 import { safeStorage } from '../../utils/safeStorage';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { CheckCircle2, AlertCircle, X, ShieldAlert } from 'lucide-react';
 
 const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
@@ -158,7 +159,7 @@ export const MainAppLayout: React.FC = () => {
   const [pendingReconciliationCount, setPendingReconciliationCount] = useState<number>(0);
 
   // Load initial global data ONLY when authenticated
-  const loadGlobalData = useCallback(async () => {
+  const loadGlobalData = useCallback(async (retryCount = 0) => {
     try {
       const [accData, catList, opList, txData] = await Promise.all([
         apiService.getAccounts(),
@@ -172,8 +173,12 @@ export const MainAppLayout: React.FC = () => {
       setCategories(catList || []);
       setOperationTypes(opList || []);
       setPendingReconciliationCount(txData.total || 0);
-    } catch (err) {
-      console.error('Erro ao carregar dados do sistema:', err);
+    } catch (err: any) {
+      console.warn('[MainAppLayout] Falha ao carregar dados do sistema:', err.message || err);
+      // Se falhou por inicialização do servidor, tenta novamente em 1.2 segundos
+      if (retryCount < 3) {
+        setTimeout(() => loadGlobalData(retryCount + 1), 1200);
+      }
     }
   }, []);
 
@@ -231,8 +236,14 @@ export const MainAppLayout: React.FC = () => {
     }
   };
 
+  const { isDark } = useTheme();
+
   return (
-    <div className="min-h-screen bg-slate-100/70 font-sans text-zinc-950 font-bold flex selection:bg-orange-500/30 selection:text-orange-900">
+    <div className={`min-h-screen font-sans flex relative overflow-x-hidden transition-colors duration-200 ${
+      isDark
+        ? 'bg-login-modern text-zinc-100 selection:bg-orange-500/30 selection:text-orange-200'
+        : 'bg-modern-canvas text-zinc-950 selection:bg-orange-500/30 selection:text-orange-900'
+    }`}>
       {/* Sidebar Navigation */}
       <Sidebar
         activeTab={activeTab}
@@ -251,7 +262,21 @@ export const MainAppLayout: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 relative">
+        {/* Atmospheric Ambient Glows */}
+        {isDark ? (
+          <>
+            <div className="fixed -top-32 left-1/4 w-[650px] h-[650px] bg-orange-600/18 rounded-full blur-[140px] pointer-events-none" />
+            <div className="fixed top-1/3 -right-20 w-[600px] h-[600px] bg-emerald-600/14 rounded-full blur-[140px] pointer-events-none" />
+            <div className="fixed bottom-10 left-1/3 w-[700px] h-[700px] bg-indigo-600/12 rounded-full blur-[160px] pointer-events-none" />
+          </>
+        ) : (
+          <>
+            <div className="fixed -top-20 right-1/4 w-[450px] h-[450px] bg-orange-500/5 rounded-full blur-3xl pointer-events-none" />
+            <div className="fixed top-1/3 left-1/4 w-[400px] h-[400px] bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
+          </>
+        )}
+
         {/* Top Navbar */}
         <Navbar
           bankAccounts={bankAccounts}
@@ -272,7 +297,7 @@ export const MainAppLayout: React.FC = () => {
         />
 
         {/* Dynamic Page Views */}
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 lg:pb-8">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 lg:pb-8 relative z-10">
           {/* RBAC Access Denied Fallbacks */}
           {activeTab === 'usuarios' && profile?.role !== 'ADMINISTRADOR' && (
             <div className="bg-white p-8 rounded-2xl border border-zinc-200 text-center max-w-md mx-auto space-y-4 my-12 shadow-sm">

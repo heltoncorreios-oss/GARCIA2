@@ -1,14 +1,16 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { AuthGuard } from './components/auth/AuthGuard';
 import { LoginView } from './components/auth/LoginView';
 import { MainAppLayout } from './components/layout/MainAppLayout';
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           {/* Rota Pública de Autenticação */}
           <Route path="/login" element={<LoginView />} />
@@ -125,5 +127,6 @@ export default function App() {
         </Routes>
       </BrowserRouter>
     </AuthProvider>
+  </ThemeProvider>
   );
 }

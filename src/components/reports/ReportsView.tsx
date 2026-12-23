@@ -134,11 +134,35 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     else exportToCSV(rows, name);
   };
 
+  const escapeHtml = (value: unknown): string => {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
+  const sanitizeLogoUrl = (rawUrl: string): string => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('data:image/') || trimmed.startsWith('/')) {
+      return escapeHtml(trimmed);
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return escapeHtml(parsed.href);
+      }
+    } catch {}
+    return '';
+  };
+
   const handlePrint = () => {
-    const reportTitle = currentReportObj?.name || 'Relatório Financeiro';
-    const companyName = companyProfile?.name || 'Supermercado Central';
-    const cnpj = companyProfile?.cnpj ? `CNPJ: ${companyProfile.cnpj}` : '';
-    const logoUrl = companyProfile?.logoUrl || '';
+    const reportTitle = escapeHtml(currentReportObj?.name || 'Relatório Financeiro');
+    const companyName = escapeHtml(companyProfile?.name || 'Supermercado Central');
+    const cnpj = companyProfile?.cnpj ? `CNPJ: ${escapeHtml(companyProfile.cnpj)}` : '';
+    const logoUrl = sanitizeLogoUrl(companyProfile?.logoUrl || '');
 
     const printHTML = `
       <!DOCTYPE html>
@@ -312,15 +336,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               const isCredit = tx.type === 'ENTRADA';
               return `
                 <tr>
-                  <td>${formatDateBR(tx.date)}</td>
-                  <td class="font-bold">${tx.description || '-'}</td>
+                  <td>${escapeHtml(formatDateBR(tx.date))}</td>
+                  <td class="font-bold">${escapeHtml(tx.description || '-')}</td>
                   <td class="text-right font-bold ${isCredit ? 'text-green' : 'text-red'}">
-                    ${isCredit ? '+' : '-'} ${formatCurrency(tx.amount)}
+                    ${isCredit ? '+' : '-'} ${escapeHtml(formatCurrency(tx.amount))}
                   </td>
-                  <td>${tx.type}</td>
-                  <td>${tx.operationType || '-'}</td>
-                  <td>${tx.categoryName || '-'}</td>
-                  <td>${tx.reconciliationStatus || '-'}</td>
+                  <td>${escapeHtml(tx.type)}</td>
+                  <td>${escapeHtml(tx.operationType || '-')}</td>
+                  <td>${escapeHtml(tx.categoryName || '-')}</td>
+                  <td>${escapeHtml(tx.reconciliationStatus || '-')}</td>
                 </tr>
               `;
             }).join('')}
@@ -346,6 +370,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     try {
       const printWindow = window.open('', '_blank');
       if (printWindow) {
+        printWindow.opener = null;
         printWindow.document.write(printHTML);
         printWindow.document.close();
       } else {

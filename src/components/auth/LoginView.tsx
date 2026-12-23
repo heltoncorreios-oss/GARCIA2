@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 import { apiService } from '../../services/api';
 import { safeStorage } from '../../utils/safeStorage';
 import { CompanyProfile } from '../../types';
@@ -19,7 +20,9 @@ import {
   Ticket,
   User,
   UserPlus,
-  ShieldCheck
+  ShieldCheck,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 const REMEMBERED_EMAIL_KEY = 'supermarket_remembered_email';
@@ -290,10 +293,43 @@ export const LoginView: React.FC = () => {
     }
   };
 
+  const { isDark, toggleTheme } = useTheme();
+
   return (
-    <div className="min-h-screen bg-zinc-50 flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8">
+    <div className={`min-h-screen flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 relative overflow-hidden transition-colors duration-200 ${
+      isDark ? 'bg-login-modern' : 'bg-modern-canvas'
+    }`}>
+      {/* Top Right Theme Toggle */}
+      <div className="absolute top-4 right-4 z-20">
+        <button
+          onClick={toggleTheme}
+          className={`p-2.5 rounded-2xl flex items-center justify-center transition-all cursor-pointer border shadow-lg backdrop-blur-md ${
+            isDark
+              ? 'bg-white/10 hover:bg-white/20 text-amber-300 border-white/15'
+              : 'bg-white/85 hover:bg-white text-slate-800 border-slate-200'
+          }`}
+          title={isDark ? 'Mudar para Tema Claro Limpo' : 'Mudar para Tema Escuro Executivo'}
+        >
+          {isDark ? <Sun className="w-4.5 h-4.5 text-amber-400" /> : <Moon className="w-4.5 h-4.5 text-slate-700" />}
+        </button>
+      </div>
+
+      {/* Ambient Luminous Glows */}
+      {isDark ? (
+        <>
+          <div className="absolute -top-32 -left-32 w-96 h-96 bg-orange-600/20 rounded-full blur-[100px] pointer-events-none" />
+          <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-emerald-600/15 rounded-full blur-[100px] pointer-events-none" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
+        </>
+      ) : (
+        <>
+          <div className="absolute -top-32 -left-32 w-96 h-96 bg-orange-500/10 rounded-full blur-[90px] pointer-events-none" />
+          <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-[90px] pointer-events-none" />
+        </>
+      )}
+
       {/* Central Login Card */}
-      <div className="w-full max-w-md bg-white border border-zinc-200 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-zinc-200/50 space-y-6">
+      <div className="w-full max-w-md bg-white/95 backdrop-blur-xl border border-white/40 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-black/30 space-y-6 relative z-10">
         {/* Brand & System Header */}
         <div className="flex flex-col items-center text-center space-y-3">
           <div className="w-14 h-14 rounded-2xl bg-orange-600 text-white flex items-center justify-center shadow-md shadow-orange-600/30 border border-orange-700/30 overflow-hidden">
@@ -464,27 +500,31 @@ export const LoginView: React.FC = () => {
               )}
             </button>
 
-            {/* Divisor Modo Preview */}
-            <div className="relative my-2">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-zinc-200" />
-              </div>
-              <div className="relative flex justify-center text-[10px] uppercase">
-                <span className="bg-white px-2 text-zinc-600 font-bold tracking-wider">Acesso Rápido no Preview</span>
-              </div>
-            </div>
+            {!import.meta.env.PROD && (
+              <>
+                {/* Divisor Modo Preview */}
+                <div className="relative my-2">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-zinc-200" />
+                  </div>
+                  <div className="relative flex justify-center text-[10px] uppercase">
+                    <span className="bg-white px-2 text-zinc-600 font-bold tracking-wider">Acesso Rápido no Preview</span>
+                  </div>
+                </div>
 
-            {/* Botão de Acesso Imediato no Preview */}
-            <button
-              type="button"
-              id="btn-login-preview"
-              onClick={handlePreviewAccess}
-              disabled={isSubmitting}
-              className="w-full py-3 px-4 bg-zinc-900 hover:bg-zinc-800 active:bg-black text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer border border-zinc-700"
-            >
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Entrar como Administrador (Modo Preview)</span>
-            </button>
+                {/* Botão de Acesso Imediato no Preview */}
+                <button
+                  type="button"
+                  id="btn-login-preview"
+                  onClick={handlePreviewAccess}
+                  disabled={isSubmitting}
+                  className="w-full py-3 px-4 bg-zinc-900 hover:bg-zinc-800 active:bg-black text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer border border-zinc-700"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Entrar como Administrador (Modo Preview)</span>
+                </button>
+              </>
+            )}
 
             {/* Link para Criar Conta com Convite */}
             <div className="pt-3 border-t border-zinc-200 text-center">

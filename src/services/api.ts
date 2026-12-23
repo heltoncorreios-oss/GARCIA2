@@ -19,11 +19,12 @@ import {
 const API_BASE = '/api';
 
 /**
- * Helper robusto para ler a resposta de API e tratar retornos não-JSON (ex: HTML 404/500 do Vercel)
+ * Helper robusto para ler a resposta de API e tratar retornos não-JSON (ex: HTML 404/500 do Vercel ou warmup do Cloud Run)
  */
 async function parseJsonResponse<T = any>(res: Response, defaultErrorMsg: string = 'Erro na requisição'): Promise<T> {
   const contentType = res.headers.get('content-type') || '';
   const text = await res.text();
+  const lowerText = text.toLowerCase();
 
   if (!res.ok) {
     if (contentType.includes('application/json')) {
@@ -34,15 +35,21 @@ async function parseJsonResponse<T = any>(res: Response, defaultErrorMsg: string
         if (e.message && !e.message.includes('JSON')) throw e;
       }
     }
-    if (text.includes('The page could not be found') || text.includes('<!DOCTYPE html>')) {
-      throw new Error(`Rota de API não encontrada no Vercel (Status ${res.status}). Verifique se as funções Serverless da pasta /api foram implantadas.`);
+    if (lowerText.includes('starting server') || lowerText.includes('warmup')) {
+      throw new Error('O servidor está inicializando os serviços financeiros. Por favor, aguarde alguns instantes...');
+    }
+    if (lowerText.includes('the page could not be found') || lowerText.includes('<!doctype html') || lowerText.includes('<html')) {
+      throw new Error(`Rota de API temporariamente indisponível (Status ${res.status}). O servidor pode estar inicializando.`);
     }
     throw new Error(`${defaultErrorMsg} (${res.status}): ${text.slice(0, 100)}`);
   }
 
   if (!contentType.includes('application/json')) {
-    if (text.includes('The page could not be found') || text.includes('<!DOCTYPE html>')) {
-      throw new Error('A requisição de API retornou uma página HTML (404/Redirect) em vez de dados JSON. Certifique-se de configurar a rota /api no Vercel.');
+    if (lowerText.includes('starting server') || lowerText.includes('warmup')) {
+      throw new Error('O servidor está inicializando os serviços financeiros. Por favor, aguarde alguns instantes...');
+    }
+    if (lowerText.includes('the page could not be found') || lowerText.includes('<!doctype html') || lowerText.includes('<html')) {
+      throw new Error('A requisição de API retornou uma página HTML em vez de dados JSON. O servidor pode estar reiniciando.');
     }
     try {
       return JSON.parse(text);
@@ -69,15 +76,48 @@ export function getApiAuthToken(): string | null {
   return currentAccessToken;
 }
 
-async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+async function authFetch(input: RequestInfo | URL, init?: RequestInit, retries = 3, delayMs = 600): Promise<Response> {
   const headers = new Headers(init?.headers || {});
   if (currentAccessToken && !headers.has("Authorization")) {
     headers.set("Authorization", "Bearer " + currentAccessToken);
   }
-  return fetch(input, {
-    ...init,
-    headers
-  });
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(input, {
+        ...init,
+        headers
+      });
+
+      // Se for warmup ou gateway temporário (502/503/504), aguarda o servidor inicializar e tenta novamente
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+        continue;
+      }
+
+      // Se a resposta for HTML com warmup ou starting server, aguarda a inicialização do Node
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('text/html') && attempt < retries) {
+        const clone = res.clone();
+        const text = await clone.text();
+        const lower = text.toLowerCase();
+        if (lower.includes('starting server') || lower.includes('warmup') || lower.includes('<!doctype html')) {
+          await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+          continue;
+        }
+      }
+
+      return res;
+    } catch (err) {
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs * (attempt + 1)));
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  return fetch(input, { ...init, headers });
 }
 
 export const apiService = {
@@ -585,7 +625,7 @@ export const apiService = {
     success: boolean;
     engine: string;
     status: string;
-    path: string;
+    path?: string;
     sizeBytes: number;
     sizeFormatted: string;
     tables: Record<string, number>;
@@ -593,6 +633,27 @@ export const apiService = {
   }> {
     const res = await authFetch(`${API_BASE}/sqlite/status`);
     return await parseJsonResponse(res, 'Erro ao verificar status do SQLite');
+  },
+
+  async downloadSqliteBackup(): Promise<void> {
+    const res = await authFetch(`${API_BASE}/sqlite/download`);
+    if (!res.ok) {
+      let message = 'Erro ao baixar banco de dados SQLite';
+      try {
+        const data = await res.json();
+        if (data?.error) message = data.error;
+      } catch {}
+      throw new Error(message);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'supermarket.sqlite';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 
   async exportBackup(): Promise<any> {

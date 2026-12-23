@@ -107,8 +107,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 1. Obter sessão inicial persistida oficialmente pelo Supabase ou restauração de modo Preview
     async function initSession() {
       try {
-        // Se a sessão de preview estiver ativa, restaura imediatamente
-        if (safeStorage.getItem('preview_session_active') === 'true') {
+        // Se a sessão de preview estiver ativa fora de produção, restaura imediatamente
+        if (!import.meta.env.PROD && safeStorage.getItem('preview_session_active') === 'true') {
           const previewAdminUser: any = {
             id: 'preview-admin-id',
             email: 'heltoncorreios@gmail.com',
@@ -277,8 +277,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
-      // Se houver erro de autenticação e for e-mail de administrador ou no ambiente de preview, aciona login de demonstração
+      // Em desenvolvimento/preview apenas, permite fallback de demonstração se o provedor não estiver acessível
       if (
+        !import.meta.env.PROD &&
         error &&
         (isAdminEmail ||
           error.message?.toLowerCase().includes('invalid api key') ||

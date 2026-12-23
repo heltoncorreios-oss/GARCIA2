@@ -5,8 +5,11 @@ import {
   PlusCircle,
   Menu,
   LogOut,
-  TrendingUp
+  TrendingUp,
+  Sun,
+  Moon
 } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import { BankAccount, CompanyProfile, UserRole } from '../../types';
 import { formatCurrency } from '../../utils/formatters';
 
@@ -45,14 +48,22 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSignOut,
   onEnableMaster
 }) => {
+  const { isDark, toggleTheme } = useTheme();
+
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-zinc-200 shadow-xs">
+    <header className={`sticky top-0 z-30 backdrop-blur-xl transition-colors duration-200 ${
+      isDark
+        ? 'bg-[#090c13]/90 border-b border-white/10 text-white shadow-lg'
+        : 'bg-white/95 border-b border-slate-200/90 text-zinc-950 shadow-sm'
+    }`}>
       <div className="px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4">
         {/* Left: Mobile Toggle & Card de Saúde do Caixa */}
         <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={onToggleSidebar}
-            className="lg:hidden p-2 text-zinc-900 font-semibold hover:text-zinc-950 font-bold hover:bg-zinc-100 rounded-lg cursor-pointer"
+            className={`lg:hidden p-2 rounded-lg cursor-pointer transition-colors ${
+              isDark ? 'text-zinc-300 hover:text-white hover:bg-white/10' : 'text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100'
+            }`}
             title="Abrir menu lateral"
           >
             <Menu className="w-5 h-5" />
@@ -172,11 +183,27 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           )}
 
+          {/* Global Theme Toggle Button (Works on all screens) */}
+          <button
+            onClick={toggleTheme}
+            id="btn-global-theme-toggle"
+            className={`p-2 rounded-xl flex items-center gap-1.5 text-xs font-bold transition-all cursor-pointer border shadow-xs ${
+              isDark
+                ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300'
+            }`}
+            title={isDark ? 'Alternar para Modo Claro Limpo' : 'Alternar para Modo Escuro Executivo'}
+            aria-label="Alternar tema claro/escuro"
+          >
+            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+            <span className="hidden xl:inline">{isDark ? 'Tema Claro' : 'Tema Escuro'}</span>
+          </button>
+
           {/* User Info & Role Badge */}
           {userEmail && (
-            <div className="hidden md:flex items-center gap-2.5 pl-2.5 border-l border-zinc-200">
+            <div className={`hidden md:flex items-center gap-2.5 pl-2.5 border-l ${isDark ? 'border-white/15' : 'border-zinc-200'}`}>
               <div className="text-right">
-                <div className="text-xs font-bold text-zinc-950 truncate max-w-[140px]">
+                <div className={`text-xs font-bold truncate max-w-[140px] ${isDark ? 'text-white' : 'text-zinc-950'}`}>
                   {userName || userEmail}
                 </div>
                 <div className="flex items-center justify-end gap-1.5 mt-0.5">

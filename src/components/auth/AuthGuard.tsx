@@ -24,8 +24,10 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   // Enquanto a sessão está sendo checada, exibe tela de carregamento oficial e NUNCA o dashboard
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-zinc-950">
-        <div className="w-full max-w-sm p-8 rounded-2xl border border-zinc-200 shadow-xl bg-white flex flex-col items-center text-center space-y-5">
+      <div className="min-h-screen bg-login-modern flex flex-col items-center justify-center p-6 text-zinc-950 relative overflow-hidden">
+        <div className="absolute -top-24 -left-24 w-80 h-80 bg-orange-600/15 rounded-full blur-[90px] pointer-events-none" />
+        <div className="absolute -bottom-24 -right-24 w-80 h-80 bg-emerald-600/15 rounded-full blur-[90px] pointer-events-none" />
+        <div className="w-full max-w-sm p-8 rounded-3xl border border-white/40 shadow-2xl shadow-black/30 bg-white/95 backdrop-blur-xl flex flex-col items-center text-center space-y-5 relative z-10">
           <div className="w-14 h-14 rounded-2xl bg-orange-600 text-white flex items-center justify-center shadow-lg shadow-orange-600/30">
             <ShieldCheck className="w-8 h-8" />
           </div>
